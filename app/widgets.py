@@ -1,8 +1,11 @@
-"""Shared form widgets: a muted label stacked above an input.
+"""Shared widgets used across views.
 
-Each builder packs a transparent wrapper frame into `parent` (fill="x") and
-returns the input widget. Defaults match the Transactions/Subscriptions
-forms; the Contacts form passes its tighter spacing explicitly.
+- labeled_entry / labeled_textbox / labeled_segmented: a muted label stacked
+  above an input. Each packs a transparent wrapper frame into `parent`
+  (fill="x") and returns the input. Defaults match the Transactions and
+  Subscriptions forms; the Contacts form passes its tighter spacing.
+- search_entry: an unlabeled search box (caller places it).
+- StatCard / stat_card_row: summary cards (caller places the row).
 """
 
 from __future__ import annotations
@@ -120,3 +123,83 @@ def labeled_segmented(
     )
     button.pack(fill="x", pady=(6, 0))
     return button
+
+
+def search_entry(parent, placeholder: str, on_change) -> ctk.CTkEntry:
+    """Unlabeled search box that calls `on_change()` on every key release.
+
+    Not placed: the caller grids or packs it.
+    """
+    entry = ctk.CTkEntry(
+        parent,
+        placeholder_text=placeholder,
+        height=34,
+        corner_radius=8,
+        border_width=1,
+        border_color=COLORS["border"],
+        fg_color=INPUT_BG,
+        text_color=COLORS["ink"],
+        font=ctk.CTkFont(family=FONT_FAMILY, size=13),
+    )
+    entry.bind("<KeyRelease>", lambda _e: on_change())
+    return entry
+
+
+class StatCard(ctk.CTkFrame):
+    """White card with a muted title above a large coloured value."""
+
+    def __init__(
+        self,
+        master,
+        title: str,
+        value: str,
+        value_color: str,
+        *,
+        value_size: int = 28,
+        bottom_pad: int = 18,
+        **kwargs,
+    ) -> None:
+        super().__init__(
+            master,
+            fg_color=COLORS["card"],
+            corner_radius=14,
+            border_width=1,
+            border_color=COLORS["border"],
+            **kwargs,
+        )
+        ctk.CTkLabel(
+            self,
+            text=title,
+            anchor="w",
+            text_color=COLORS["muted"],
+            font=ctk.CTkFont(family=FONT_FAMILY, size=13),
+        ).pack(padx=18, pady=(16, 4), fill="x")
+        ctk.CTkLabel(
+            self,
+            text=value,
+            anchor="w",
+            text_color=value_color,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=value_size, weight="bold"),
+        ).pack(padx=18, pady=(0, bottom_pad), fill="x")
+
+
+def stat_card_row(
+    parent,
+    cards: Sequence[tuple[str, str, str]],
+    *,
+    value_size: int = 28,
+    bottom_pad: int = 18,
+) -> ctk.CTkFrame:
+    """Equal-width row of StatCards from (title, value, colour) tuples.
+
+    Cards are 20px apart with no outer padding. Not placed: the caller grids it.
+    """
+    row = ctk.CTkFrame(parent, fg_color="transparent")
+    row.grid_columnconfigure(tuple(range(len(cards))), weight=1)
+    last = len(cards) - 1
+    for column, (title, value, color) in enumerate(cards):
+        padx = (0 if column == 0 else 10, 0 if column == last else 10)
+        StatCard(
+            row, title, value, color, value_size=value_size, bottom_pad=bottom_pad
+        ).grid(row=0, column=column, sticky="ew", padx=padx)
+    return row

@@ -13,7 +13,7 @@ import customtkinter as ctk
 
 from app.database import Attachment, Contact
 from app.theme import COLORS
-from app.widgets import labeled_entry, labeled_segmented, labeled_textbox
+from app.widgets import labeled_entry, labeled_segmented, labeled_textbox, search_entry
 
 
 def format_size(num: int) -> str:
@@ -108,19 +108,10 @@ class PeopleMixin:
         filters.grid(row=1, column=0, sticky="ew", padx=16, pady=(0, 8))
         filters.grid_columnconfigure(0, weight=1)
 
-        self.contact_search = ctk.CTkEntry(
-            filters,
-            placeholder_text="Search name, email, phone…",
-            height=34,
-            corner_radius=8,
-            border_width=1,
-            border_color=COLORS["border"],
-            fg_color="#FAFAF7",
-            text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
+        self.contact_search = search_entry(
+            filters, "Search name, email, phone…", self._refresh_contact_list
         )
         self.contact_search.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-        self.contact_search.bind("<KeyRelease>", lambda _e: self._refresh_contact_list())
 
         self.contact_kind_filter = ctk.StringVar(value="All kinds")
         ctk.CTkOptionMenu(

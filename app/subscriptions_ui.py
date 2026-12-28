@@ -12,7 +12,7 @@ import customtkinter as ctk
 from app.database import BILLING_PERIODS, Subscription
 from app.formatting import money, month_label
 from app.theme import COLORS
-from app.widgets import labeled_entry, labeled_segmented
+from app.widgets import labeled_entry, labeled_segmented, search_entry, stat_card_row
 
 
 PERIOD_SUFFIX = {"weekly": "/wk", "monthly": "/mo", "quarterly": "/qtr", "yearly": "/yr"}
@@ -45,31 +45,24 @@ class SubscriptionsMixin:
         monthly_total = self.db.subscription_monthly_total()
         due_this_month = self.db.subscriptions_due_in_month(today.year, today.month)
 
-        cards = ctk.CTkFrame(self.body, fg_color="transparent")
-        cards.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
-        cards.grid_columnconfigure((0, 1, 2), weight=1)
-
-        self._sub_stat_card(
-            cards,
-            "Monthly spend (avg)",
-            money(monthly_total),
-            COLORS["outcome"],
-            0,
-        )
-        self._sub_stat_card(
-            cards,
-            f"Due in {calendar.month_abbr[today.month]}",
-            money(float(due_this_month["total"])),
-            COLORS["ink"],
-            1,
-        )
-        self._sub_stat_card(
-            cards,
-            "Active subscriptions",
-            str(len(self.db.list_subscriptions())),
-            COLORS["accent"],
-            2,
-        )
+        stat_card_row(
+            self.body,
+            [
+                ("Monthly spend (avg)", money(monthly_total), COLORS["outcome"]),
+                (
+                    f"Due in {calendar.month_abbr[today.month]}",
+                    money(float(due_this_month["total"])),
+                    COLORS["ink"],
+                ),
+                (
+                    "Active subscriptions",
+                    str(len(self.db.list_subscriptions())),
+                    COLORS["accent"],
+                ),
+            ],
+            value_size=26,
+            bottom_pad=16,
+        ).grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 14))
 
         form = ctk.CTkFrame(
             self.body,
@@ -96,42 +89,6 @@ class SubscriptionsMixin:
 
         if focus_form and hasattr(self, "sub_app_entry"):
             self.sub_app_entry.focus_set()
-
-    def _sub_stat_card(
-        self,
-        parent,
-        title: str,
-        value: str,
-        color: str,
-        column: int,
-    ) -> None:
-        card = ctk.CTkFrame(
-            parent,
-            fg_color=COLORS["card"],
-            corner_radius=14,
-            border_width=1,
-            border_color=COLORS["border"],
-        )
-        pad = (0, 10) if column < 2 else (10, 0)
-        if column == 1:
-            pad = (10, 10)
-        elif column == 0:
-            pad = (0, 10)
-        card.grid(row=0, column=column, sticky="ew", padx=pad)
-        ctk.CTkLabel(
-            card,
-            text=title,
-            anchor="w",
-            text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-        ).pack(padx=18, pady=(16, 4), fill="x")
-        ctk.CTkLabel(
-            card,
-            text=value,
-            anchor="w",
-            text_color=color,
-            font=ctk.CTkFont(family="Segoe UI", size=26, weight="bold"),
-        ).pack(padx=18, pady=(0, 16), fill="x")
 
     def _build_subscription_form(self, form: ctk.CTkFrame) -> None:
         editing = self._editing_subscription_id is not None
@@ -255,19 +212,10 @@ class SubscriptionsMixin:
         filters.grid(row=1, column=0, sticky="ew", padx=18, pady=(0, 8))
         filters.grid_columnconfigure(0, weight=1)
 
-        self.sub_search = ctk.CTkEntry(
-            filters,
-            placeholder_text="Search app, email, card…",
-            height=34,
-            corner_radius=8,
-            border_width=1,
-            border_color=COLORS["border"],
-            fg_color="#FAFAF7",
-            text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
+        self.sub_search = search_entry(
+            filters, "Search app, email, card…", self._refresh_subscription_list
         )
         self.sub_search.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-        self.sub_search.bind("<KeyRelease>", lambda _e: self._refresh_subscription_list())
 
         years = sorted(
             {int(s.due_date[:4]) for s in self.db.list_subscriptions()},

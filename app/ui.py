@@ -15,47 +15,7 @@ from app.formatting import money, month_label
 from app.people_ui import PeopleMixin
 from app.subscriptions_ui import SubscriptionsMixin
 from app.theme import COLORS
-from app.widgets import labeled_entry, labeled_segmented, labeled_textbox
-
-
-class StatCard(ctk.CTkFrame):
-    def __init__(
-        self,
-        master,
-        title: str,
-        value: str,
-        value_color: str,
-        **kwargs,
-    ) -> None:
-        super().__init__(
-            master,
-            fg_color=COLORS["card"],
-            corner_radius=14,
-            border_width=1,
-            border_color=COLORS["border"],
-            **kwargs,
-        )
-        self.title_label = ctk.CTkLabel(
-            self,
-            text=title,
-            text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-            anchor="w",
-        )
-        self.title_label.pack(padx=18, pady=(16, 4), fill="x")
-        self.value_label = ctk.CTkLabel(
-            self,
-            text=value,
-            text_color=value_color,
-            font=ctk.CTkFont(family="Segoe UI", size=28, weight="bold"),
-            anchor="w",
-        )
-        self.value_label.pack(padx=18, pady=(0, 18), fill="x")
-
-    def set_value(self, value: str, color: Optional[str] = None) -> None:
-        self.value_label.configure(text=value)
-        if color:
-            self.value_label.configure(text_color=color)
+from app.widgets import labeled_entry, labeled_segmented, labeled_textbox, stat_card_row
 
 
 class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
@@ -196,19 +156,14 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         totals = self.db.overview_totals()
         balance_color = COLORS["income"] if totals["balance"] >= 0 else COLORS["outcome"]
 
-        cards = ctk.CTkFrame(self.body, fg_color="transparent")
-        cards.grid(row=0, column=0, sticky="ew")
-        cards.grid_columnconfigure((0, 1, 2), weight=1)
-
-        StatCard(cards, "Total income", money(totals["received"]), COLORS["income"]).grid(
-            row=0, column=0, sticky="ew", padx=(0, 10)
-        )
-        StatCard(cards, "Total outcome", money(totals["spent"]), COLORS["outcome"]).grid(
-            row=0, column=1, sticky="ew", padx=10
-        )
-        StatCard(cards, "Balance", money(totals["balance"]), balance_color).grid(
-            row=0, column=2, sticky="ew", padx=(10, 0)
-        )
+        stat_card_row(
+            self.body,
+            [
+                ("Total income", money(totals["received"]), COLORS["income"]),
+                ("Total outcome", money(totals["spent"]), COLORS["outcome"]),
+                ("Balance", money(totals["balance"]), balance_color),
+            ],
+        ).grid(row=0, column=0, sticky="ew")
 
         recent_wrap = ctk.CTkFrame(
             self.body,
