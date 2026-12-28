@@ -17,6 +17,7 @@ from typing import Iterator, Literal, Optional
 
 from app.masking import mask_card_numbers
 from app.migrations import migrate
+from app.security import hash_password, validate_new_password, verify_password
 
 TransactionType = Literal["received", "spent"]
 ContactKind = Literal["client", "collaborator", "other"]
@@ -755,6 +756,46 @@ class FinanceDB:
             }
             for row in rows
         ]
+
+    # ----- App password (lock screen) -----
+    _PASSWORD_KEY = "password_hash"
+
+    def _get_setting(self, key: str) -> Optional[str]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    def has_password(self) -> bool:
+        return self._get_setting(self._PASSWORD_KEY) is not None
+
+    def check_password(self, password: str) -> bool:
+        """True if `password` unlocks the app (always True when none is set)."""
+        stored = self._get_setting(self._PASSWORD_KEY)
+        return stored is None or verify_password(password, stored)
+
+    def set_password(self, new_password: str, current_password: Optional[str] = None) -> None:
+        """Set or change the app password.
+
+        Changing an existing password requires the current one.
+        """
+        if self.has_password() and not self.check_password(current_password or ""):
+            raise ValueError("current password is incorrect")
+        validate_new_password(new_password)
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (self._PASSWORD_KEY, hash_password(new_password)),
+            )
+
+    def remove_password(self, current_password: str) -> None:
+        """Turn the lock screen off. Requires the current password."""
+        if not self.has_password():
+            raise ValueError("no password is set")
+        if not self.check_password(current_password):
+            raise ValueError("current password is incorrect")
+        with self._connect() as conn:
+            conn.execute("DELETE FROM settings WHERE key = ?", (self._PASSWORD_KEY,))
 
     # ----- Helpers -----
     def _normalize_subscription(

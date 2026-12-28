@@ -225,12 +225,20 @@ def _v4_mask_card_numbers(conn: sqlite3.Connection) -> None:
             conn.execute("UPDATE subscriptions SET card = ? WHERE id = ?", (masked, sub_id))
 
 
+def _v5_settings(conn: sqlite3.Connection) -> None:
+    # App-wide key/value settings, e.g. the lock screen password hash.
+    conn.execute(
+        "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+    )
+
+
 # Append only. Index + 1 is the schema version the migration produces.
 MIGRATIONS: list[Migration] = [
     _v1_initial_schema,
     _v2_amounts_in_cents,
     _v3_subscription_billing_period,
     _v4_mask_card_numbers,
+    _v5_settings,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

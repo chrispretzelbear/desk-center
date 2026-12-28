@@ -14,6 +14,9 @@ A small Windows-friendly desktop app for personal daily work: finances, subscrip
 - **Contacts** — clients and collaborators with name, address, email, phone, LinkedIn, Discord, Telegram, and other links/notes
 - **Documents** — attach files to a contact, open them later, or remove them
 
+### App
+- **Password** — optionally lock the app with a password (none by default). Set, change, or remove it under **App → Password**; the app then asks for it at startup.
+
 ## Local data
 
 Everything stays on your machine:
@@ -32,6 +35,21 @@ looks like one is saved as `••` plus the last 4 digits. The upgrade to schem
 v4 masks numbers already stored, but `.bak` files from before that upgrade
 (`finance.db.v0.bak` … `finance.db.v3.bak`) still contain the old values —
 delete them once you're happy with the upgrade.
+
+## App password
+
+The password is a **lock screen, not encryption**: it keeps people out of the
+app, but `finance.db` and the attachments stay readable to anyone with access
+to your user folder. Only a salted scrypt hash of the password is stored.
+
+Forgot it? Close the app and delete the stored hash, then the app opens
+without a password:
+
+```bash
+python -c "import sqlite3, pathlib; db = pathlib.Path.home() / '.personal_stuff_manager' / 'finance.db'; c = sqlite3.connect(db); c.execute(\"DELETE FROM settings WHERE key = 'password_hash'\"); c.commit()"
+```
+
+(Or run `DELETE FROM settings WHERE key = 'password_hash';` in any SQLite tool, such as DB Browser for SQLite.)
 
 ## Requirements
 
@@ -92,7 +110,7 @@ The binary is written to `dist\PersonalStuffManager.exe` (and committed under `b
 - Use **Ctrl+S** to save the form you're on (transaction, subscription, or contact)
 - Use **Ctrl+N** to jump to the Transactions form
 - Use **Ctrl+Shift+N** to open Contacts
-- Use **Ctrl+1** … **Ctrl+5** to switch between Overview, By month, Transactions, Subscriptions, and Contacts
+- Use **Ctrl+1** … **Ctrl+6** to switch between Overview, By month, Transactions, Subscriptions, Contacts, and Password
 - Dates use `YYYY-MM-DD` (today is filled in by default)
 - Filter transactions by year, month, and type
 - Filter subscriptions by due year/month or search app/email/card

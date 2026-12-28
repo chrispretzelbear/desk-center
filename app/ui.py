@@ -13,12 +13,13 @@ import customtkinter as ctk
 from app.database import FinanceDB, Transaction
 from app.formatting import money, month_label
 from app.people_ui import PeopleMixin
+from app.security_ui import SecurityMixin
 from app.subscriptions_ui import SubscriptionsMixin
 from app.theme import COLORS, font
 from app.widgets import labeled_entry, labeled_segmented, labeled_textbox, stat_card_row
 
 
-class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
+class App(PeopleMixin, SubscriptionsMixin, SecurityMixin, ctk.CTk):
     def __init__(self, db: Optional[FinanceDB] = None) -> None:
         super().__init__()
         self.db = db or FinanceDB()
@@ -35,8 +36,6 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         self._editing_id: Optional[int] = None
         self._selected_contact_id: Optional[int] = None
         self._editing_subscription_id: Optional[int] = None
-        self._build_layout()
-        self.show_overview()
 
         # One handler for all Ctrl shortcuts, matched on the lowercased keysym
         # and the Shift bit, so they also work with Caps Lock on.
@@ -49,10 +48,29 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             ("3", False): self.show_transactions,
             ("4", False): self.show_subscriptions,
             ("5", False): self.show_contacts,
+            ("6", False): self.show_password_settings,
         }
         self.bind("<Control-KeyPress>", self._on_shortcut)
 
+        # With a password set, build only the lock screen; the main window
+        # (and any data in it) is created after a successful unlock.
+        self._locked = self.db.has_password()
+        if self._locked:
+            self._show_lock_screen(self._unlock)
+        else:
+            self._start_main()
+
+    def _start_main(self) -> None:
+        self._build_layout()
+        self.show_overview()
+
+    def _unlock(self) -> None:
+        self._locked = False
+        self._start_main()
+
     def _on_shortcut(self, event) -> Optional[str]:
+        if self._locked:
+            return None
         shift = bool(event.state & 0x0001)
         action = self._shortcuts.get((event.keysym.lower(), shift))
         if action is None:
@@ -123,13 +141,16 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         section_label("People")
         nav_button("contacts", "Contacts", self.show_contacts)
 
+        section_label("App")
+        nav_button("password", "Password", self.show_password_settings)
+
         tip = ctk.CTkLabel(
             self.sidebar,
             text=(
                 "Ctrl+S  save form\n"
                 "Ctrl+N  new transaction\n"
                 "Ctrl+Shift+N  contacts\n"
-                "Ctrl+1–5  switch view"
+                "Ctrl+1–6  switch view"
             ),
             anchor="w",
             justify="left",

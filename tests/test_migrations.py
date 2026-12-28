@@ -231,6 +231,16 @@ def test_v4_masks_stored_card_numbers(tmp_path: Path) -> None:
     assert b"4111 1111 1111 1111" in migrations.backup_path(path, 3).read_bytes()
 
 
+def test_v5_adds_settings_table(tmp_path: Path) -> None:
+    path = tmp_path / "v4.db"
+    migrations.migrate(path, migrations.MIGRATIONS[:4])
+    db = FinanceDB(path)
+    assert _version(path) == migrations.LATEST_VERSION
+    assert migrations.backup_path(path, 4).exists()
+    assert _columns(path, "settings") == ["key", "value"]
+    assert not db.has_password()
+
+
 if __name__ == "__main__":
     from tempfile import TemporaryDirectory
 
@@ -244,6 +254,7 @@ if __name__ == "__main__":
         test_v2_converts_amounts_to_cents,
         test_v3_adds_billing_period_and_due_day,
         test_v4_masks_stored_card_numbers,
+        test_v5_adds_settings_table,
     ):
         with TemporaryDirectory() as tmp:
             test(Path(tmp))

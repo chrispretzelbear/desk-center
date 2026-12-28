@@ -43,17 +43,23 @@ def labeled_entry(
     *,
     placeholder: Optional[str] = None,
     value: str = "",
+    show: Optional[str] = None,
     height: int = 36,
     corner_radius: int = 10,
     padx: int = 18,
     pady: tuple[int, int] = (0, 8),
     gap: int = 6,
 ) -> ctk.CTkEntry:
-    """Label above a single-line entry, optionally prefilled with `value`."""
+    """Label above a single-line entry, optionally prefilled with `value`.
+
+    Pass show="•" for a password field.
+    """
     wrap = _labeled_wrap(parent, label, padx, pady)
+    extra = {"show": show} if show is not None else {}
     entry = ctk.CTkEntry(
         wrap,
         placeholder_text=placeholder,
+        **extra,
         height=height,
         corner_radius=corner_radius,
         border_width=1,
