@@ -11,23 +11,10 @@ from typing import Optional
 import customtkinter as ctk
 
 from app.database import FinanceDB, Transaction
+from app.formatting import money, month_label
 from app.people_ui import PeopleMixin
 from app.subscriptions_ui import SubscriptionsMixin
 from app.theme import COLORS
-
-
-def money(value: float) -> str:
-    sign = "-" if value < 0 else ""
-    return f"{sign}${abs(value):,.2f}"
-
-
-def month_label(yyyy_mm: str) -> str:
-    try:
-        year, month = yyyy_mm.split("-")
-        name = calendar.month_name[int(month)]
-        return f"{name} {year}"
-    except (ValueError, IndexError):
-        return yyyy_mm
 
 
 class StatCard(ctk.CTkFrame):

@@ -10,22 +10,11 @@ from typing import Optional
 import customtkinter as ctk
 
 from app.database import BILLING_PERIODS, Subscription
+from app.formatting import money, month_label
 from app.theme import COLORS
 
 
-def money(value: float) -> str:
-    return f"${value:,.2f}"
-
-
 PERIOD_SUFFIX = {"weekly": "/wk", "monthly": "/mo", "quarterly": "/qtr", "yearly": "/yr"}
-
-
-def month_label(yyyy_mm: str) -> str:
-    try:
-        year, month = yyyy_mm.split("-")
-        return f"{calendar.month_name[int(month)]} {year}"
-    except (ValueError, IndexError):
-        return yyyy_mm
 
 
 class SubscriptionsMixin:
