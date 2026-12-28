@@ -48,6 +48,12 @@ def test_pre_migration_database_is_adopted_with_data(tmp_path: Path) -> None:
     db = FinanceDB(path)
     assert _version(path) == migrations.LATEST_VERSION
     assert [t.objective for t in db.list_transactions()] == ["Salary"]
+    # Pre-migration databases are backed up too, since later migrations
+    # change data (e.g. v2's conversion to cents).
+    backup = migrations.backup_path(path, 0)
+    assert backup.exists()
+    assert _version(backup) == 0
+    assert "amount" in _columns(backup, "transactions")
 
 
 def test_upgrade_applies_pending_migrations_and_backs_up(tmp_path: Path) -> None:
@@ -178,6 +184,26 @@ def test_v2_converts_amounts_to_cents(tmp_path: Path) -> None:
     assert {"idx_transactions_date", "idx_subscriptions_due", "idx_subscriptions_app"} <= names
 
 
+def test_v3_adds_billing_period_and_due_day(tmp_path: Path) -> None:
+    path = tmp_path / "v2.db"
+    migrations.migrate(path, migrations.MIGRATIONS[:2])
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "INSERT INTO subscriptions (app_name, subscribed_date, due_date, amount_cents,"
+        " created_at, updated_at) VALUES ('Netflix', '2026-01-31', '2027-01-31', 1599, 'x', 'x')"
+    )
+    conn.commit()
+    conn.close()
+
+    db = FinanceDB(path)
+    assert _version(path) == migrations.LATEST_VERSION
+    assert migrations.backup_path(path, 2).exists()
+    sub = db.list_subscriptions()[0]
+    assert sub.billing_period == "monthly"
+    assert sub.due_day == 31
+    assert sub.amount_cents == 1599
+
+
 if __name__ == "__main__":
     from tempfile import TemporaryDirectory
 
@@ -189,6 +215,7 @@ if __name__ == "__main__":
         test_migration_breaking_foreign_keys_is_rejected,
         test_newer_database_is_refused,
         test_v2_converts_amounts_to_cents,
+        test_v3_adds_billing_period_and_due_day,
     ):
         with TemporaryDirectory() as tmp:
             test(Path(tmp))

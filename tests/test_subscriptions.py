@@ -64,9 +64,98 @@ def test_subscriptions_crud_and_monthly(tmp_path: Path) -> None:
     assert round(db.subscription_monthly_total(), 2) == 30.99
 
 
+def test_next_due_date_keeps_the_chosen_day() -> None:
+    from datetime import date
+
+    from app.database import next_due_date
+
+    # Monthly from the 31st clamps to short months, then returns to the 31st.
+    d = date(2026, 1, 31)
+    seen = []
+    for _ in range(4):
+        d = next_due_date(d, "monthly", 31)
+        seen.append(d.isoformat())
+    assert seen == ["2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31"]
+
+    assert next_due_date(date(2026, 11, 15), "quarterly", 15) == date(2027, 2, 15)
+    assert next_due_date(date(2024, 2, 29), "yearly", 29) == date(2025, 2, 28)
+    assert next_due_date(date(2027, 2, 28), "yearly", 29) == date(2028, 2, 29)
+    assert next_due_date(date(2026, 12, 28), "weekly", 28) == date(2027, 1, 4)
+
+
+def test_roll_forward_subscriptions(tmp_path: Path) -> None:
+    from datetime import date
+
+    db = FinanceDB(tmp_path / "test.db")
+    monthly = db.add_subscription(
+        app_name="Gym", subscribed_date="2025-10-31", due_date="2025-10-31", amount=30
+    )
+    yearly = db.add_subscription(
+        app_name="Domain", subscribed_date="2024-03-01", due_date="2025-03-01",
+        amount=12, billing_period="yearly",
+    )
+    weekly = db.add_subscription(
+        app_name="Box", subscribed_date="2026-12-01", due_date="2026-12-01",
+        amount=10, billing_period="weekly",
+    )
+    future = db.add_subscription(
+        app_name="Later", subscribed_date="2026-01-01", due_date="2027-01-05", amount=5
+    )
+    today_due = db.add_subscription(
+        app_name="Today", subscribed_date="2026-01-01", due_date="2026-12-28", amount=5
+    )
+    before = db.get_subscription(monthly)
+
+    assert db.roll_forward_subscriptions(date(2026, 12, 28)) == 3
+    due = {i: db.get_subscription(i).due_date for i in (monthly, yearly, weekly, future, today_due)}
+    assert due == {
+        monthly: "2026-12-31",  # back on the 31st after passing short months
+        yearly: "2027-03-01",
+        weekly: "2026-12-29",  # Dec 1 + 4 weeks = Dec 29
+        future: "2027-01-05",  # not yet due: untouched
+        today_due: "2026-12-28",  # due today: still due, not rolled
+    }
+    assert db.get_subscription(monthly).updated_at == before.updated_at
+    # Idempotent.
+    assert db.roll_forward_subscriptions(date(2026, 12, 28)) == 0
+
+
+def test_monthly_total_normalises_billing_periods(tmp_path: Path) -> None:
+    db = FinanceDB(tmp_path / "test.db")
+    common = {"subscribed_date": "2026-01-01", "due_date": "2026-02-01"}
+    db.add_subscription(app_name="M", amount="10.00", **common)
+    db.add_subscription(app_name="Y", amount="120.00", billing_period="yearly", **common)
+    db.add_subscription(app_name="Q", amount="30.00", billing_period="quarterly", **common)
+    db.add_subscription(app_name="W", amount="3.00", billing_period="weekly", **common)
+    # 10 + 120/12 + 30/3 + 3*52/12 = 10 + 10 + 10 + 13 = 43
+    assert db.subscription_monthly_total() == 43.0
+
+    sub = db.list_subscriptions(query="Y")[0]
+    assert sub.billing_period == "yearly" and sub.due_day == 1
+
+    db.update_subscription(
+        sub.id, app_name="Y", amount="120.00", billing_period="monthly",
+        subscribed_date="2026-01-01", due_date="2026-02-15",
+    )
+    updated = db.get_subscription(sub.id)
+    assert updated.billing_period == "monthly" and updated.due_day == 15
+
+    try:
+        db.add_subscription(app_name="Bad", amount=1, billing_period="daily", **common)
+    except ValueError as exc:
+        assert "billing period" in str(exc)
+    else:
+        raise AssertionError("expected ValueError for billing_period='daily'")
+
+
 if __name__ == "__main__":
     from tempfile import TemporaryDirectory
 
     with TemporaryDirectory() as tmp:
         test_subscriptions_crud_and_monthly(Path(tmp))
+    test_next_due_date_keeps_the_chosen_day()
+    with TemporaryDirectory() as tmp:
+        test_roll_forward_subscriptions(Path(tmp))
+    with TemporaryDirectory() as tmp:
+        test_monthly_total_normalises_billing_periods(Path(tmp))
     print("ok")

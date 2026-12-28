@@ -8,7 +8,7 @@ A small Windows-friendly desktop app for personal daily work: finances, subscrip
 - **Overview** — total income, total outcome, and balance, plus recent transactions
 - **By month** — income, outcome, and balance for each month
 - **Transactions** — add, edit, and delete received/spent entries with objective, amount, date, and note
-- **Subscriptions** — track app subscriptions (name, email, card, subscribed date, due date, price) and see monthly spend / dues by month
+- **Subscriptions** — track app subscriptions (name, email, card, subscribed date, next due date, price, billing period: weekly / monthly / quarterly / yearly) and see average monthly spend / dues by month. Past due dates roll forward to the next billing date automatically (no transactions are recorded).
 
 ### People
 - **Contacts** — clients and collaborators with name, address, email, phone, LinkedIn, Discord, Telegram, and other links/notes

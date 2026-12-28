@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import calendar
 import re
 import shutil
 import sqlite3
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from pathlib import Path
 from typing import Iterator, Literal, Optional
 
@@ -17,6 +19,18 @@ from app.migrations import migrate
 
 TransactionType = Literal["received", "spent"]
 ContactKind = Literal["client", "collaborator", "other"]
+BillingPeriod = Literal["weekly", "monthly", "quarterly", "yearly"]
+
+BILLING_PERIODS: tuple[str, ...] = ("weekly", "monthly", "quarterly", "yearly")
+# Months per period, for the month-based ones.
+_PERIOD_MONTHS = {"monthly": 1, "quarterly": 3, "yearly": 12}
+# How many times each period's price is charged per month, on average.
+_PER_MONTH = {
+    "weekly": Fraction(52, 12),
+    "monthly": Fraction(1),
+    "quarterly": Fraction(1, 3),
+    "yearly": Fraction(1, 12),
+}
 
 
 @dataclass(frozen=True)
@@ -68,10 +82,12 @@ class Subscription:
     email: str
     card: str
     subscribed_date: str  # YYYY-MM-DD
-    due_date: str  # YYYY-MM-DD
+    due_date: str  # YYYY-MM-DD, next due; rolled forward automatically
     amount_cents: int
     created_at: str
     updated_at: str
+    billing_period: BillingPeriod = "monthly"
+    due_day: int = 1  # day of month the user picked; anchors rollover
 
     @property
     def amount(self) -> float:
@@ -117,6 +133,20 @@ def to_cents(amount: float | int | str | Decimal) -> int:
 
 def cents_to_amount(cents: int) -> float:
     return cents / 100
+
+
+def _add_months(day: date, months: int, anchor_day: int) -> date:
+    """Move `months` months on, landing on `anchor_day` (clamped to month end)."""
+    years, month_index = divmod(day.month - 1 + months, 12)
+    year, month = day.year + years, month_index + 1
+    return date(year, month, min(anchor_day, calendar.monthrange(year, month)[1]))
+
+
+def next_due_date(due: date, billing_period: str, due_day: int) -> date:
+    """The due date one billing period after `due`."""
+    if billing_period == "weekly":
+        return due + timedelta(days=7)
+    return _add_months(due, _PERIOD_MONTHS[billing_period], due_day)
 
 
 class FinanceDB:
@@ -535,6 +565,7 @@ class FinanceDB:
         subscribed_date: str,
         due_date: str,
         amount: float | int | str | Decimal,
+        billing_period: BillingPeriod = "monthly",
     ) -> int:
         payload = self._normalize_subscription(
             app_name=app_name,
@@ -543,6 +574,7 @@ class FinanceDB:
             subscribed_date=subscribed_date,
             due_date=due_date,
             amount=amount,
+            billing_period=billing_period,
         )
         now = datetime.now().isoformat(timespec="seconds")
         with self._connect() as conn:
@@ -550,8 +582,8 @@ class FinanceDB:
                 """
                 INSERT INTO subscriptions (
                     app_name, email, card, subscribed_date, due_date, amount_cents,
-                    created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    billing_period, due_day, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     payload["app_name"],
@@ -560,6 +592,8 @@ class FinanceDB:
                     payload["subscribed_date"],
                     payload["due_date"],
                     payload["amount_cents"],
+                    payload["billing_period"],
+                    payload["due_day"],
                     now,
                     now,
                 ),
@@ -577,6 +611,7 @@ class FinanceDB:
         subscribed_date: str,
         due_date: str,
         amount: float | int | str | Decimal,
+        billing_period: BillingPeriod = "monthly",
     ) -> None:
         payload = self._normalize_subscription(
             app_name=app_name,
@@ -585,6 +620,7 @@ class FinanceDB:
             subscribed_date=subscribed_date,
             due_date=due_date,
             amount=amount,
+            billing_period=billing_period,
         )
         now = datetime.now().isoformat(timespec="seconds")
         with self._connect() as conn:
@@ -592,7 +628,8 @@ class FinanceDB:
                 """
                 UPDATE subscriptions
                 SET app_name = ?, email = ?, card = ?, subscribed_date = ?,
-                    due_date = ?, amount_cents = ?, updated_at = ?
+                    due_date = ?, amount_cents = ?, billing_period = ?,
+                    due_day = ?, updated_at = ?
                 WHERE id = ?
                 """,
                 (
@@ -602,6 +639,8 @@ class FinanceDB:
                     payload["subscribed_date"],
                     payload["due_date"],
                     payload["amount_cents"],
+                    payload["billing_period"],
+                    payload["due_day"],
                     now,
                     subscription_id,
                 ),
@@ -651,12 +690,44 @@ class FinanceDB:
         return [self._row_to_subscription(row) for row in rows]
 
     def subscription_monthly_total(self) -> float:
-        """Sum of all subscription prices (treated as monthly recurring spend)."""
+        """Average monthly cost of all subscriptions, across billing periods.
+
+        Yearly prices count 1/12, quarterly 1/3, weekly 52/12. Summed exactly
+        and rounded to the cent once at the end.
+        """
         with self._connect() as conn:
-            row = conn.execute(
-                "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM subscriptions"
-            ).fetchone()
-        return cents_to_amount(int(row["total"]))
+            rows = conn.execute(
+                "SELECT billing_period, SUM(amount_cents) AS total"
+                " FROM subscriptions GROUP BY billing_period"
+            ).fetchall()
+        total = sum(
+            (Fraction(int(row["total"])) * _PER_MONTH[row["billing_period"]] for row in rows),
+            Fraction(0),
+        )
+        return cents_to_amount(int(total + Fraction(1, 2)))  # round half up
+
+    def roll_forward_subscriptions(self, today: Optional[date] = None) -> int:
+        """Advance every due date that has passed to its next one on/after today.
+
+        Returns how many subscriptions changed. `updated_at` is left alone: it
+        records user edits, not automatic rollover. No transactions are created.
+        """
+        today = today or date.today()
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, due_date, billing_period, due_day FROM subscriptions"
+                " WHERE due_date < ?",
+                (today.isoformat(),),
+            ).fetchall()
+            for row in rows:
+                due = date.fromisoformat(row["due_date"])
+                while due < today:
+                    due = next_due_date(due, row["billing_period"], int(row["due_day"]))
+                conn.execute(
+                    "UPDATE subscriptions SET due_date = ? WHERE id = ?",
+                    (due.isoformat(), row["id"]),
+                )
+        return len(rows)
 
     def subscriptions_due_in_month(self, year: int, month: int) -> dict[str, float | int | list]:
         items = self.list_subscriptions(due_year=year, due_month=month)
@@ -694,6 +765,7 @@ class FinanceDB:
         subscribed_date: str,
         due_date: str,
         amount: float | int | str | Decimal,
+        billing_period: str = "monthly",
     ) -> dict[str, object]:
         app_name = app_name.strip()
         if not app_name:
@@ -703,6 +775,8 @@ class FinanceDB:
         self._validate_date(due_date)
         if due_date < subscribed_date:
             raise ValueError("due date cannot be before subscribed date")
+        if billing_period not in BILLING_PERIODS:
+            raise ValueError("billing period must be weekly, monthly, quarterly, or yearly")
         return {
             "app_name": app_name,
             "email": (email or "").strip(),
@@ -710,6 +784,8 @@ class FinanceDB:
             "subscribed_date": subscribed_date.strip(),
             "due_date": due_date.strip(),
             "amount_cents": amount_cents,
+            "billing_period": billing_period,
+            "due_day": date.fromisoformat(due_date.strip()).day,
         }
 
     @staticmethod
@@ -845,4 +921,6 @@ class FinanceDB:
             amount_cents=int(row["amount_cents"]),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+            billing_period=row["billing_period"],
+            due_day=int(row["due_day"]),
         )

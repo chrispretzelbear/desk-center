@@ -9,12 +9,15 @@ from typing import Optional
 
 import customtkinter as ctk
 
-from app.database import Subscription
+from app.database import BILLING_PERIODS, Subscription
 from app.theme import COLORS
 
 
 def money(value: float) -> str:
     return f"${value:,.2f}"
+
+
+PERIOD_SUFFIX = {"weekly": "/wk", "monthly": "/mo", "quarterly": "/qtr", "yearly": "/yr"}
 
 
 def month_label(yyyy_mm: str) -> str:
@@ -42,6 +45,13 @@ class SubscriptionsMixin:
             self._editing_subscription_id = None
 
         today = date.today()
+        try:
+            # Move passed due dates to their next billing date.
+            self.db.roll_forward_subscriptions(today)
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror(
+                "Could not update due dates", f"Unexpected error: {exc}", parent=self
+            )
         monthly_total = self.db.subscription_monthly_total()
         due_this_month = self.db.subscriptions_due_in_month(today.year, today.month)
 
@@ -51,7 +61,7 @@ class SubscriptionsMixin:
 
         self._sub_stat_card(
             cards,
-            "Monthly spend",
+            "Monthly spend (avg)",
             money(monthly_total),
             COLORS["outcome"],
             0,
@@ -153,11 +163,33 @@ class SubscriptionsMixin:
         self.sub_subscribed_entry.delete(0, "end")
         self.sub_subscribed_entry.insert(0, date.today().isoformat())
         self.sub_due_entry = self._sub_entry(
-            form, "Due date (YYYY-MM-DD)", date.today().isoformat()
+            form, "Next due date (YYYY-MM-DD)", date.today().isoformat()
         )
         self.sub_due_entry.delete(0, "end")
         self.sub_due_entry.insert(0, date.today().isoformat())
         self.sub_amount_entry = self._sub_entry(form, "Price / amount", "9.99")
+
+        period_row = ctk.CTkFrame(form, fg_color="transparent")
+        period_row.pack(padx=18, fill="x", pady=(0, 8))
+        ctk.CTkLabel(
+            period_row,
+            text="Billed",
+            anchor="w",
+            text_color=COLORS["muted"],
+            font=ctk.CTkFont(family="Segoe UI", size=12),
+        ).pack(fill="x")
+        self.sub_period_var = ctk.StringVar(value="monthly")
+        ctk.CTkSegmentedButton(
+            period_row,
+            values=list(BILLING_PERIODS),
+            variable=self.sub_period_var,
+            selected_color=COLORS["accent"],
+            selected_hover_color=COLORS["accent_hover"],
+            unselected_color="#E8E4DC",
+            unselected_hover_color="#DED8CC",
+            text_color=COLORS["ink"],
+            font=ctk.CTkFont(family="Segoe UI", size=12),
+        ).pack(fill="x", pady=(6, 0))
 
         actions = ctk.CTkFrame(form, fg_color="transparent")
         actions.pack(padx=18, pady=18, fill="x")
@@ -393,7 +425,7 @@ class SubscriptionsMixin:
         right.pack(side="right", padx=12, pady=10)
         ctk.CTkLabel(
             right,
-            text=money(sub.amount),
+            text=f"{money(sub.amount)} {PERIOD_SUFFIX.get(sub.billing_period, '')}".rstrip(),
             anchor="e",
             text_color=COLORS["outcome"],
             font=ctk.CTkFont(family="Segoe UI", size=15, weight="bold"),
@@ -439,6 +471,7 @@ class SubscriptionsMixin:
         self.sub_due_entry.insert(0, sub.due_date)
         self.sub_amount_entry.delete(0, "end")
         self.sub_amount_entry.insert(0, f"{sub.amount:.2f}")
+        self.sub_period_var.set(sub.billing_period)
 
     def _subscription_payload(self) -> dict:
         return {
@@ -449,6 +482,7 @@ class SubscriptionsMixin:
             "due_date": self.sub_due_entry.get().strip(),
             # Parsed exactly (to integer cents) by the DB layer.
             "amount": self.sub_amount_entry.get(),
+            "billing_period": self.sub_period_var.get(),
         }
 
     def _save_subscription(self) -> None:

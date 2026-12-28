@@ -15,8 +15,9 @@ Each migration:
 - must use ``conn.execute`` only. ``executescript`` commits implicitly and
   would break the transaction.
 
-Before migrating a database that already has a version, a backup copy is
-written next to it as ``<name>.v<old version>.bak``.
+Before migrating any existing database (one that has tables, including
+pre-migration v0 databases), a backup copy is written next to it as
+``<name>.v<old version>.bak``. Brand-new empty databases are not backed up.
 """
 
 from __future__ import annotations
@@ -193,10 +194,29 @@ def _v2_amounts_in_cents(conn: sqlite3.Connection) -> None:
     )
 
 
+def _v3_subscription_billing_period(conn: sqlite3.Connection) -> None:
+    # Existing subscriptions were already treated as monthly.
+    conn.execute(
+        "ALTER TABLE subscriptions ADD COLUMN billing_period TEXT NOT NULL"
+        " DEFAULT 'monthly'"
+        " CHECK (billing_period IN ('weekly', 'monthly', 'quarterly', 'yearly'))"
+    )
+    # Day of month the user chose for the due date. Rollover clamps to short
+    # months but returns to this day afterwards (Jan 31 -> Feb 28 -> Mar 31).
+    conn.execute(
+        "ALTER TABLE subscriptions ADD COLUMN due_day INTEGER NOT NULL DEFAULT 1"
+        " CHECK (due_day BETWEEN 1 AND 31)"
+    )
+    conn.execute(
+        "UPDATE subscriptions SET due_day = CAST(substr(due_date, 9, 2) AS INTEGER)"
+    )
+
+
 # Append only. Index + 1 is the schema version the migration produces.
 MIGRATIONS: list[Migration] = [
     _v1_initial_schema,
     _v2_amounts_in_cents,
+    _v3_subscription_billing_period,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
@@ -236,7 +256,12 @@ def migrate(db_path: Path, migrations: Optional[Sequence[Migration]] = None) -> 
             )
         if current == latest:
             return current
-        if current > 0:
+        has_tables = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1"
+        ).fetchone()
+        if has_tables:
+            # Includes pre-migration databases (v0) — only brand-new empty
+            # files skip the backup.
             _backup(conn, Path(db_path), current)
 
         conn.execute("PRAGMA foreign_keys = OFF")
