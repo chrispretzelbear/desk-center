@@ -277,13 +277,7 @@ class FinanceDB:
         clauses: list[str] = []
         params: list[object] = []
 
-        if year is not None and month is not None:
-            prefix = f"{year:04d}-{month:02d}-"
-            clauses.append("date LIKE ?")
-            params.append(f"{prefix}%")
-        elif year is not None:
-            clauses.append("date LIKE ?")
-            params.append(f"{year:04d}-%")
+        self._date_filter_clauses("date", year, month, clauses, params)
 
         if type is not None:
             clauses.append("type = ?")
@@ -684,12 +678,7 @@ class FinanceDB:
         clauses: list[str] = []
         params: list[object] = []
 
-        if due_year is not None and due_month is not None:
-            clauses.append("due_date LIKE ?")
-            params.append(f"{due_year:04d}-{due_month:02d}-%")
-        elif due_year is not None:
-            clauses.append("due_date LIKE ?")
-            params.append(f"{due_year:04d}-%")
+        self._date_filter_clauses("due_date", due_year, due_month, clauses, params)
 
         if query:
             q = f"%{query.strip()}%"
@@ -801,6 +790,27 @@ class FinanceDB:
             "other": (other or "").strip(),
             "notes": (notes or "").strip(),
         }
+
+    @staticmethod
+    def _date_filter_clauses(
+        column: str,
+        year: Optional[int],
+        month: Optional[int],
+        clauses: list[str],
+        params: list[object],
+    ) -> None:
+        """Filter a YYYY-MM-DD column by year and/or month.
+
+        A month without a year matches that month in every year.
+        """
+        if month is not None and not 1 <= month <= 12:
+            raise ValueError("month must be between 1 and 12")
+        if year is not None:
+            clauses.append(f"substr({column}, 1, 4) = ?")
+            params.append(f"{year:04d}")
+        if month is not None:
+            clauses.append(f"substr({column}, 6, 2) = ?")
+            params.append(f"{month:02d}")
 
     @staticmethod
     def _validate_date(date_str: str) -> None:

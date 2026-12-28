@@ -578,10 +578,6 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         if self.filter_type.get() != "All types":
             tx_type = self.filter_type.get()  # type: ignore[assignment]
 
-        if month is not None and year is None:
-            # Month filter alone is ambiguous; require year or ignore month
-            year = date.today().year
-
         items = self.db.list_transactions(year=year, month=month, type=tx_type)
         if not items:
             ctk.CTkLabel(

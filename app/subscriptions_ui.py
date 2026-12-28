@@ -343,8 +343,6 @@ class SubscriptionsMixin:
             year = int(self.sub_filter_year.get())
         if self.sub_filter_month.get() != "All months":
             month = int(self.sub_filter_month.get().split("—")[0].strip())
-            if year is None:
-                year = date.today().year
 
         query = self.sub_search.get().strip() or None
         items = self.db.list_subscriptions(query=query, due_year=year, due_month=month)

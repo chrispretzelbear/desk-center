@@ -97,6 +97,36 @@ def test_connections_are_closed(tmp_path: Path) -> None:
         raise AssertionError("connection left open")
 
 
+def test_month_filter_without_year(tmp_path: Path) -> None:
+    db = FinanceDB(tmp_path / "test.db")
+    for d in ("2025-03-10", "2026-03-02", "2026-04-05"):
+        db.add_transaction(type="spent", objective=d, amount=1, date_str=d)
+    db.add_subscription(
+        app_name="A", subscribed_date="2024-01-01", due_date="2025-03-01", amount=1
+    )
+    db.add_subscription(
+        app_name="B", subscribed_date="2024-01-01", due_date="2026-03-15", amount=1
+    )
+    db.add_subscription(
+        app_name="C", subscribed_date="2024-01-01", due_date="2026-12-01", amount=1
+    )
+
+    march_any = {t.date for t in db.list_transactions(month=3)}
+    assert march_any == {"2025-03-10", "2026-03-02"}
+    assert [t.date for t in db.list_transactions(year=2026, month=3)] == ["2026-03-02"]
+    assert len(db.list_transactions(year=2026)) == 2
+
+    assert {s.app_name for s in db.list_subscriptions(due_month=3)} == {"A", "B"}
+    assert [s.app_name for s in db.list_subscriptions(due_year=2026, due_month=3)] == ["B"]
+
+    try:
+        db.list_transactions(month=13)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expected ValueError for month=13")
+
+
 if __name__ == "__main__":
     from tempfile import TemporaryDirectory
 
@@ -104,4 +134,6 @@ if __name__ == "__main__":
         test_overview_and_monthly(Path(tmp))
     with TemporaryDirectory() as tmp:
         test_connections_are_closed(Path(tmp))
+    with TemporaryDirectory() as tmp:
+        test_month_filter_without_year(Path(tmp))
     print("ok")
