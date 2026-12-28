@@ -11,7 +11,7 @@ import customtkinter as ctk
 
 from app.database import BILLING_PERIODS, Subscription
 from app.formatting import money, month_label
-from app.theme import COLORS
+from app.theme import COLORS, font
 from app.widgets import labeled_entry, labeled_segmented, search_entry, stat_card_row
 
 
@@ -98,7 +98,7 @@ class SubscriptionsMixin:
             text=title,
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
+            font=font(16, "bold"),
         ).pack(padx=18, pady=(18, 12), fill="x")
 
         today = date.today().isoformat()
@@ -129,7 +129,7 @@ class SubscriptionsMixin:
             corner_radius=10,
             fg_color=COLORS["accent"],
             hover_color=COLORS["accent_hover"],
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+            font=font(14, "bold"),
         )
         self.sub_save_btn.pack(side="left")
 
@@ -144,7 +144,7 @@ class SubscriptionsMixin:
             border_color=COLORS["border"],
             text_color=COLORS["muted"],
             hover_color="#EDE9E1",
-            font=ctk.CTkFont(family="Segoe UI", size=13),
+            font=font(13),
         )
         if editing:
             self.sub_cancel_btn.pack(side="left", padx=(8, 0))
@@ -162,7 +162,7 @@ class SubscriptionsMixin:
             text="Spend by due month",
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            font=font(13, "bold"),
         ).pack(padx=12, pady=(12, 6), fill="x")
 
         months = self.db.subscription_due_month_totals()
@@ -172,7 +172,7 @@ class SubscriptionsMixin:
                 text="Add subscriptions to see monthly dues.",
                 anchor="w",
                 text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=12),
+                font=font(12),
             ).pack(padx=12, pady=(0, 12), fill="x")
         else:
             for row in months:
@@ -183,14 +183,14 @@ class SubscriptionsMixin:
                     text=month_label(str(row["month"])),
                     anchor="w",
                     text_color=COLORS["ink"],
-                    font=ctk.CTkFont(family="Segoe UI", size=12),
+                    font=font(12),
                 ).pack(side="left")
                 ctk.CTkLabel(
                     line,
                     text=f"{row['count']} · {money(float(row['total']))}",
                     anchor="e",
                     text_color=COLORS["outcome"],
-                    font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+                    font=font(12, "bold"),
                 ).pack(side="right")
             ctk.CTkLabel(
                 summary,
@@ -207,7 +207,7 @@ class SubscriptionsMixin:
             text="All subscriptions",
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
+            font=font(16, "bold"),
         ).grid(row=0, column=0, sticky="w")
 
         filters = ctk.CTkFrame(list_wrap, fg_color="transparent")
@@ -277,7 +277,7 @@ class SubscriptionsMixin:
                 self.sub_scroll,
                 text="No subscriptions match these filters.",
                 text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=14),
+                font=font(14),
             ).pack(padx=12, pady=20, anchor="w")
             return
 
@@ -297,7 +297,7 @@ class SubscriptionsMixin:
             text=sub.app_name,
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+            font=font(14, "bold"),
         ).pack(fill="x")
 
         details = []
@@ -312,7 +312,7 @@ class SubscriptionsMixin:
             text=" · ".join(details),
             anchor="w",
             text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
+            font=font(12),
         ).pack(fill="x", pady=(2, 0))
 
         right = ctk.CTkFrame(row, fg_color="transparent")
@@ -322,7 +322,7 @@ class SubscriptionsMixin:
             text=f"{money(sub.amount)} {PERIOD_SUFFIX.get(sub.billing_period, '')}".rstrip(),
             anchor="e",
             text_color=COLORS["outcome"],
-            font=ctk.CTkFont(family="Segoe UI", size=15, weight="bold"),
+            font=font(15, "bold"),
         ).pack(anchor="e")
 
         actions = ctk.CTkFrame(right, fg_color="transparent")
@@ -336,7 +336,7 @@ class SubscriptionsMixin:
             fg_color="#E8E4DC",
             hover_color="#DED8CC",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
+            font=font(12),
             command=lambda s=sub: self._start_subscription_edit(s),
         ).pack(side="left", padx=(0, 6))
         ctk.CTkButton(
@@ -348,7 +348,7 @@ class SubscriptionsMixin:
             fg_color="#F3D9D9",
             hover_color="#EBC8C8",
             text_color=COLORS["outcome"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
+            font=font(12),
             command=lambda s=sub: self._delete_subscription(s),
         ).pack(side="left")
 

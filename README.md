@@ -89,9 +89,10 @@ The binary is written to `dist\PersonalStuffManager.exe` (and committed under `b
 
 ## Tips
 
+- Use **Ctrl+S** to save the form you're on (transaction, subscription, or contact)
 - Use **Ctrl+N** to jump to the Transactions form
-- Use **Ctrl+S** to open Subscriptions
 - Use **Ctrl+Shift+N** to open Contacts
+- Use **Ctrl+1** … **Ctrl+5** to switch between Overview, By month, Transactions, Subscriptions, and Contacts
 - Dates use `YYYY-MM-DD` (today is filled in by default)
 - Filter transactions by year, month, and type
 - Filter subscriptions by due year/month or search app/email/card

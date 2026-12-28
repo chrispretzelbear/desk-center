@@ -12,7 +12,7 @@ from typing import Optional
 import customtkinter as ctk
 
 from app.database import Attachment, Contact
-from app.theme import COLORS
+from app.theme import COLORS, font
 from app.widgets import labeled_entry, labeled_segmented, labeled_textbox, search_entry
 
 
@@ -89,7 +89,7 @@ class PeopleMixin:
             text="People",
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
+            font=font(16, "bold"),
         ).grid(row=0, column=0, sticky="w")
 
         ctk.CTkButton(
@@ -100,7 +100,7 @@ class PeopleMixin:
             corner_radius=8,
             fg_color=COLORS["accent"],
             hover_color=COLORS["accent_hover"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
+            font=font(12),
             command=self._new_contact_form,
         ).grid(row=0, column=1, sticky="e")
 
@@ -162,7 +162,7 @@ class PeopleMixin:
                 self.contact_list,
                 text="No contacts yet. Add a client or collaborator.",
                 text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=13),
+                font=font(13),
                 wraplength=260,
                 justify="left",
             ).pack(padx=10, pady=16, anchor="w")
@@ -183,7 +183,7 @@ class PeopleMixin:
                 text=contact.name,
                 anchor="w",
                 text_color=text_color,
-                font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+                font=font(14, "bold"),
             )
             title.pack(fill="x", padx=12, pady=(10, 0))
             title.bind("<Button-1>", lambda _e, c=contact: self._select_contact(c.id))
@@ -198,7 +198,7 @@ class PeopleMixin:
                 text=" · ".join(meta_bits),
                 anchor="w",
                 text_color=muted,
-                font=ctk.CTkFont(family="Segoe UI", size=12),
+                font=font(12),
             )
             meta.pack(fill="x", padx=12, pady=(2, 10))
             meta.bind("<Button-1>", lambda _e, c=contact: self._select_contact(c.id))
@@ -224,7 +224,7 @@ class PeopleMixin:
             text=title,
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
+            font=font(16, "bold"),
         ).pack(fill="x", padx=12, pady=(8, 12))
 
         self.contact_kind_var = ctk.StringVar(value=contact.kind if contact else "client")
@@ -272,7 +272,7 @@ class PeopleMixin:
             corner_radius=8,
             fg_color=COLORS["accent"],
             hover_color=COLORS["accent_hover"],
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            font=font(13, "bold"),
             command=lambda: self._save_contact(contact.id if contact else None),
         ).pack(side="left")
 
@@ -286,7 +286,7 @@ class PeopleMixin:
                 fg_color="#F3D9D9",
                 hover_color="#EBC8C8",
                 text_color=COLORS["outcome"],
-                font=ctk.CTkFont(family="Segoe UI", size=13),
+                font=font(13),
                 command=lambda: self._delete_contact(contact),
             ).pack(side="left", padx=(8, 0))
 
@@ -305,7 +305,7 @@ class PeopleMixin:
             text="Attached documents",
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+            font=font(14, "bold"),
         ).pack(side="left")
 
         if contact is None:
@@ -313,7 +313,7 @@ class PeopleMixin:
                 docs,
                 text="Save the contact first, then attach files.",
                 text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=12),
+                font=font(12),
             ).pack(anchor="w", padx=12, pady=(0, 12))
             return
 
@@ -325,7 +325,7 @@ class PeopleMixin:
             corner_radius=8,
             fg_color=COLORS["accent"],
             hover_color=COLORS["accent_hover"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
+            font=font(12),
             command=lambda: self._attach_file(contact.id),
         ).pack(side="right")
 
@@ -335,7 +335,7 @@ class PeopleMixin:
                 docs,
                 text="No documents attached yet.",
                 text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=12),
+                font=font(12),
             ).pack(anchor="w", padx=12, pady=(0, 12))
             return
 
@@ -353,14 +353,14 @@ class PeopleMixin:
             text=att.original_name,
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
+            font=font(13),
         ).pack(fill="x")
         ctk.CTkLabel(
             left,
             text=f"{format_size(att.size_bytes)} · {att.created_at[:10]}",
             anchor="w",
             text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=11),
+            font=font(11),
         ).pack(fill="x")
 
         actions = ctk.CTkFrame(row, fg_color="transparent")
@@ -374,7 +374,7 @@ class PeopleMixin:
             fg_color="#E8E4DC",
             hover_color="#DED8CC",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
+            font=font(12),
             command=lambda a=att: self._open_attachment(a),
         ).pack(side="left", padx=(0, 6))
         ctk.CTkButton(
@@ -386,7 +386,7 @@ class PeopleMixin:
             fg_color="#F3D9D9",
             hover_color="#EBC8C8",
             text_color=COLORS["outcome"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
+            font=font(12),
             command=lambda a=att: self._remove_attachment(a),
         ).pack(side="left")
 

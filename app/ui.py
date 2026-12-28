@@ -14,7 +14,7 @@ from app.database import FinanceDB, Transaction
 from app.formatting import money, month_label
 from app.people_ui import PeopleMixin
 from app.subscriptions_ui import SubscriptionsMixin
-from app.theme import COLORS
+from app.theme import COLORS, font
 from app.widgets import labeled_entry, labeled_segmented, labeled_textbox, stat_card_row
 
 
@@ -38,9 +38,36 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         self._build_layout()
         self.show_overview()
 
-        self.bind("<Control-n>", lambda _e: self.show_transactions(focus_form=True))
-        self.bind("<Control-Shift-N>", lambda _e: self.show_contacts())
-        self.bind("<Control-s>", lambda _e: self.show_subscriptions(focus_form=True))
+        # One handler for all Ctrl shortcuts, matched on the lowercased keysym
+        # and the Shift bit, so they also work with Caps Lock on.
+        self._shortcuts = {
+            ("n", False): lambda: self.show_transactions(focus_form=True),
+            ("n", True): self.show_contacts,
+            ("s", False): self._save_current_form,
+            ("1", False): self.show_overview,
+            ("2", False): self.show_monthly,
+            ("3", False): self.show_transactions,
+            ("4", False): self.show_subscriptions,
+            ("5", False): self.show_contacts,
+        }
+        self.bind("<Control-KeyPress>", self._on_shortcut)
+
+    def _on_shortcut(self, event) -> Optional[str]:
+        shift = bool(event.state & 0x0001)
+        action = self._shortcuts.get((event.keysym.lower(), shift))
+        if action is None:
+            return None
+        action()
+        return "break"
+
+    def _save_current_form(self) -> None:
+        """Ctrl+S: save the form in the current view, if it has one."""
+        if self._active_nav == "transactions" and hasattr(self, "save_btn"):
+            self._save_transaction()
+        elif self._active_nav == "subscriptions" and hasattr(self, "sub_save_btn"):
+            self._save_subscription()
+        elif self._active_nav == "contacts" and getattr(self, "_contact_entries", None):
+            self._save_contact(self._selected_contact_id)
 
     def _build_layout(self) -> None:
         self.grid_columnconfigure(1, weight=1)
@@ -56,7 +83,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             justify="left",
             anchor="w",
             text_color=COLORS["sidebar_text"],
-            font=ctk.CTkFont(family="Segoe UI", size=20, weight="bold"),
+            font=font(20, "bold"),
         )
         brand.pack(padx=22, pady=(28, 6), fill="x")
 
@@ -68,7 +95,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                 text=text,
                 anchor="w",
                 text_color=COLORS["sidebar_muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=12),
+                font=font(12),
             ).pack(padx=22, pady=(18, 8), fill="x")
 
         def nav_button(key: str, label: str, command) -> None:
@@ -82,7 +109,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                 fg_color="transparent",
                 hover_color="#2A3A32",
                 text_color=COLORS["sidebar_text"],
-                font=ctk.CTkFont(family="Segoe UI", size=14),
+                font=font(14),
             )
             btn.pack(padx=14, pady=3, fill="x")
             self.nav_buttons[key] = btn
@@ -98,11 +125,16 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
 
         tip = ctk.CTkLabel(
             self.sidebar,
-            text="Ctrl+N  new transaction\nCtrl+S  subscriptions\nCtrl+Shift+N  contacts",
+            text=(
+                "Ctrl+S  save form\n"
+                "Ctrl+N  new transaction\n"
+                "Ctrl+Shift+N  contacts\n"
+                "Ctrl+1–5  switch view"
+            ),
             anchor="w",
             justify="left",
             text_color=COLORS["sidebar_muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=11),
+            font=font(11),
         )
         tip.pack(side="bottom", padx=22, pady=22, fill="x")
 
@@ -116,7 +148,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             text="",
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=26, weight="bold"),
+            font=font(26, "bold"),
         )
         self.header.grid(row=0, column=0, sticky="ew", padx=28, pady=(24, 8))
 
@@ -182,7 +214,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             text="Recent transactions",
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
+            font=font(16, "bold"),
         ).grid(row=0, column=0, sticky="ew", padx=18, pady=(16, 8))
 
         scroll = ctk.CTkScrollableFrame(recent_wrap, fg_color=COLORS["card"])
@@ -195,7 +227,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                 scroll,
                 text="No transactions yet. Add one from the Transactions tab.",
                 text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=14),
+                font=font(14),
             ).pack(padx=12, pady=20, anchor="w")
         else:
             for i, tx in enumerate(recent):
@@ -233,7 +265,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                 text=text,
                 anchor="w" if col == 0 else "e",
                 text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=12),
+                font=font(12),
             ).grid(row=0, column=col, sticky="ew", padx=6)
 
         scroll = ctk.CTkScrollableFrame(wrap, fg_color=COLORS["card"])
@@ -247,7 +279,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                 scroll,
                 text="No monthly data yet. Record a few transactions first.",
                 text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=14),
+                font=font(14),
             ).grid(row=0, column=0, columnspan=4, sticky="w", padx=12, pady=20)
             return
 
@@ -271,7 +303,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                     text=text,
                     anchor=anchor,
                     text_color=color,
-                    font=ctk.CTkFont(family="Segoe UI", size=14),
+                    font=font(14),
                 ).grid(row=0, column=col, sticky="ew", padx=10, pady=12)
 
     # ----- Transactions -----
@@ -315,7 +347,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             text="Add transaction" if self._editing_id is None else "Edit transaction",
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
+            font=font(16, "bold"),
         )
         title.pack(padx=18, pady=(18, 12), fill="x")
         self.form_title = title
@@ -346,7 +378,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             corner_radius=10,
             fg_color=COLORS["accent"],
             hover_color=COLORS["accent_hover"],
-            font=ctk.CTkFont(family="Segoe UI", size=14),
+            font=font(14),
         )
         self.save_btn.pack(side="left")
 
@@ -361,7 +393,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             border_color=COLORS["border"],
             text_color=COLORS["muted"],
             hover_color="#EDE9E1",
-            font=ctk.CTkFont(family="Segoe UI", size=13),
+            font=font(13),
         )
         # Hidden until editing
         if self._editing_id is not None:
@@ -397,7 +429,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             text="All transactions",
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
+            font=font(16, "bold"),
         ).grid(row=0, column=0, sticky="w")
 
         filter_row = ctk.CTkFrame(top, fg_color="transparent")
@@ -472,7 +504,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                 self.tx_scroll,
                 text="No transactions match these filters.",
                 text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=14),
+                font=font(14),
             ).pack(padx=12, pady=20, anchor="w")
             return
 
@@ -503,7 +535,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             text=tx.objective,
             anchor="w",
             text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=14),
+            font=font(14),
         ).pack(fill="x")
 
         meta = f"{kind}  ·  {tx.date}"
@@ -517,7 +549,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             text=meta,
             anchor="w",
             text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
+            font=font(12),
         ).pack(fill="x", pady=(2, 0))
 
         right = ctk.CTkFrame(row, fg_color="transparent")
@@ -528,7 +560,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
             text=f"{amount_prefix}{money(tx.amount).lstrip('-')}",
             anchor="e",
             text_color=kind_color,
-            font=ctk.CTkFont(family="Segoe UI", size=15),
+            font=font(15),
         ).pack(anchor="e")
 
         if not compact:
@@ -543,7 +575,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                 fg_color="#E8E4DC",
                 hover_color="#DED8CC",
                 text_color=COLORS["ink"],
-                font=ctk.CTkFont(family="Segoe UI", size=12),
+                font=font(12),
                 command=lambda t=tx: self._start_edit(t),
             ).pack(side="left", padx=(0, 6))
             ctk.CTkButton(
@@ -555,7 +587,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                 fg_color="#F3D9D9",
                 hover_color="#EBC8C8",
                 text_color=COLORS["outcome"],
-                font=ctk.CTkFont(family="Segoe UI", size=12),
+                font=font(12),
                 command=lambda t=tx: self._delete_transaction(t),
             ).pack(side="left")
 

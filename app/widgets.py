@@ -14,9 +14,8 @@ from typing import Optional, Sequence
 
 import customtkinter as ctk
 
-from app.theme import COLORS
+from app.theme import COLORS, font
 
-FONT_FAMILY = "Segoe UI"
 INPUT_BG = "#FAFAF7"
 
 
@@ -33,7 +32,7 @@ def _labeled_wrap(
         text=label,
         anchor="w",
         text_color=COLORS["muted"],
-        font=ctk.CTkFont(family=FONT_FAMILY, size=12),
+        font=font(12),
     ).pack(fill="x")
     return wrap
 
@@ -61,7 +60,7 @@ def labeled_entry(
         border_color=COLORS["border"],
         fg_color=INPUT_BG,
         text_color=COLORS["ink"],
-        font=ctk.CTkFont(family=FONT_FAMILY, size=13),
+        font=font(13),
     )
     entry.pack(fill="x", pady=(gap, 0))
     if value:
@@ -90,7 +89,7 @@ def labeled_textbox(
         border_color=COLORS["border"],
         fg_color=INPUT_BG,
         text_color=COLORS["ink"],
-        font=ctk.CTkFont(family=FONT_FAMILY, size=13),
+        font=font(13),
     )
     box.pack(fill="x", pady=(gap, 0))
     if value:
@@ -119,7 +118,7 @@ def labeled_segmented(
         unselected_color="#E8E4DC",
         unselected_hover_color="#DED8CC",
         text_color=COLORS["ink"],
-        font=ctk.CTkFont(family=FONT_FAMILY, size=font_size),
+        font=font(font_size),
     )
     button.pack(fill="x", pady=(6, 0))
     return button
@@ -139,7 +138,7 @@ def search_entry(parent, placeholder: str, on_change) -> ctk.CTkEntry:
         border_color=COLORS["border"],
         fg_color=INPUT_BG,
         text_color=COLORS["ink"],
-        font=ctk.CTkFont(family=FONT_FAMILY, size=13),
+        font=font(13),
     )
     entry.bind("<KeyRelease>", lambda _e: on_change())
     return entry
@@ -172,14 +171,14 @@ class StatCard(ctk.CTkFrame):
             text=title,
             anchor="w",
             text_color=COLORS["muted"],
-            font=ctk.CTkFont(family=FONT_FAMILY, size=13),
+            font=font(13),
         ).pack(padx=18, pady=(16, 4), fill="x")
         ctk.CTkLabel(
             self,
             text=value,
             anchor="w",
             text_color=value_color,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=value_size, weight="bold"),
+            font=font(value_size, "bold"),
         ).pack(padx=18, pady=(0, bottom_pad), fill="x")
 
 
