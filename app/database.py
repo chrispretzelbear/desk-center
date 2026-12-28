@@ -529,7 +529,11 @@ class FinanceDB:
         dest_dir = self.attachments_root / str(contact_id)
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / stored_name
-        shutil.copy2(source, dest)
+        try:
+            shutil.copy2(source, dest)
+        except Exception:
+            dest.unlink(missing_ok=True)  # drop any partial copy
+            raise
 
         created_at = datetime.now().isoformat(timespec="seconds")
         size_bytes = dest.stat().st_size

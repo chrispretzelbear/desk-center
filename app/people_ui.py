@@ -470,6 +470,9 @@ class PeopleMixin:
         except ValueError as exc:
             messagebox.showerror("Could not save", str(exc), parent=self)
             return
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Could not save", f"Unexpected error: {exc}", parent=self)
+            return
         self.show_contacts(select_id=self._selected_contact_id)
 
     def _delete_contact(self, contact: Contact) -> None:
@@ -485,6 +488,9 @@ class PeopleMixin:
         except ValueError as exc:
             messagebox.showerror("Could not delete", str(exc), parent=self)
             return
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Could not delete", f"Unexpected error: {exc}", parent=self)
+            return
         self._selected_contact_id = None
         self.show_contacts()
 
@@ -499,13 +505,26 @@ class PeopleMixin:
         )
         if not paths:
             return
-        try:
-            for path in paths:
+        failures: list[str] = []
+        for path in paths:
+            try:
                 self.db.add_attachment(contact_id, path)
-        except ValueError as exc:
-            messagebox.showerror("Could not attach", str(exc), parent=self)
-            return
+            except ValueError as exc:
+                failures.append(f"{Path(path).name}: {exc}")
+            except OSError as exc:
+                failures.append(f"{Path(path).name}: {exc.strerror or exc}")
+            except Exception as exc:  # noqa: BLE001
+                failures.append(f"{Path(path).name}: unexpected error: {exc}")
+        # Refresh first so any files that did attach are visible.
         self.show_contacts(select_id=contact_id)
+        if failures:
+            attached = len(paths) - len(failures)
+            summary = f"{attached} of {len(paths)} file(s) attached." if attached else ""
+            messagebox.showerror(
+                "Could not attach",
+                "\n".join(failures) + (f"\n\n{summary}" if summary else ""),
+                parent=self,
+            )
 
     def _open_attachment(self, att: Attachment) -> None:
         path = self.db.attachment_path(att)
@@ -526,5 +545,19 @@ class PeopleMixin:
             self.db.delete_attachment(att.id)
         except ValueError as exc:
             messagebox.showerror("Could not remove", str(exc), parent=self)
+            return
+        except OSError as exc:
+            # The DB record is gone but the file couldn't be deleted
+            # (e.g. it's open in another program on Windows).
+            self.show_contacts(select_id=att.contact_id)
+            messagebox.showwarning(
+                "Document removed",
+                f"“{att.original_name}” was removed from the contact, but its file "
+                f"could not be deleted:\n{exc.strerror or exc}\n\n{exc.filename or ''}",
+                parent=self,
+            )
+            return
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Could not remove", f"Unexpected error: {exc}", parent=self)
             return
         self.show_contacts(select_id=att.contact_id)
