@@ -60,6 +60,16 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Run tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Tests also run in CI (`.github/workflows/tests.yml`) on Ubuntu and Windows,
+and the EXE build runs them before packaging.
+
 ## Rebuild the EXE
 
 On Windows (or via GitHub Actions on `main`):
