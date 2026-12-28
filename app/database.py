@@ -9,6 +9,7 @@ import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Iterator, Literal, Optional
 
@@ -23,10 +24,14 @@ class Transaction:
     id: int
     type: TransactionType
     objective: str
-    amount: float
+    amount_cents: int
     date: str  # YYYY-MM-DD
     note: str
     created_at: str
+
+    @property
+    def amount(self) -> float:
+        return cents_to_amount(self.amount_cents)
 
 
 @dataclass(frozen=True)
@@ -64,9 +69,13 @@ class Subscription:
     card: str
     subscribed_date: str  # YYYY-MM-DD
     due_date: str  # YYYY-MM-DD
-    amount: float
+    amount_cents: int
     created_at: str
     updated_at: str
+
+    @property
+    def amount(self) -> float:
+        return cents_to_amount(self.amount_cents)
 
 
 def default_data_dir() -> Path:
@@ -82,6 +91,32 @@ def default_db_path() -> Path:
 def _safe_filename(name: str) -> str:
     cleaned = re.sub(r"[^\w.\- ()]+", "_", name, flags=re.UNICODE).strip(" ._")
     return cleaned or "attachment"
+
+
+def to_cents(amount: float | int | str | Decimal) -> int:
+    """Convert a positive amount like 19.99 or "1,250.50" to integer cents.
+
+    Rejects non-numbers, non-positive values, and more than 2 decimal places
+    (rather than silently rounding what the user typed).
+    """
+    if isinstance(amount, bool):
+        raise ValueError("amount must be a number")
+    try:
+        value = Decimal(str(amount).strip().replace(",", ""))
+    except InvalidOperation as exc:
+        raise ValueError("amount must be a number") from exc
+    if not value.is_finite():
+        raise ValueError("amount must be a number")
+    if value <= 0:
+        raise ValueError("amount must be greater than 0")
+    cents = value * 100
+    if cents != cents.to_integral_value():
+        raise ValueError("amount can have at most 2 decimal places")
+    return int(cents)
+
+
+def cents_to_amount(cents: int) -> float:
+    return cents / 100
 
 
 class FinanceDB:
@@ -119,7 +154,7 @@ class FinanceDB:
         *,
         type: TransactionType,
         objective: str,
-        amount: float,
+        amount: float | int | str | Decimal,
         date_str: str,
         note: str = "",
     ) -> int:
@@ -129,18 +164,17 @@ class FinanceDB:
             raise ValueError("type must be 'received' or 'spent'")
         if not objective:
             raise ValueError("objective is required")
-        if amount <= 0:
-            raise ValueError("amount must be greater than 0")
+        amount_cents = to_cents(amount)
         self._validate_date(date_str)
 
         created_at = datetime.now().isoformat(timespec="seconds")
         with self._connect() as conn:
             cur = conn.execute(
                 """
-                INSERT INTO transactions (type, objective, amount, date, note, created_at)
+                INSERT INTO transactions (type, objective, amount_cents, date, note, created_at)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (type, objective, float(amount), date_str, note, created_at),
+                (type, objective, amount_cents, date_str, note, created_at),
             )
             conn.commit()
             return int(cur.lastrowid)
@@ -151,7 +185,7 @@ class FinanceDB:
         *,
         type: TransactionType,
         objective: str,
-        amount: float,
+        amount: float | int | str | Decimal,
         date_str: str,
         note: str = "",
     ) -> None:
@@ -161,18 +195,17 @@ class FinanceDB:
             raise ValueError("type must be 'received' or 'spent'")
         if not objective:
             raise ValueError("objective is required")
-        if amount <= 0:
-            raise ValueError("amount must be greater than 0")
+        amount_cents = to_cents(amount)
         self._validate_date(date_str)
 
         with self._connect() as conn:
             cur = conn.execute(
                 """
                 UPDATE transactions
-                SET type = ?, objective = ?, amount = ?, date = ?, note = ?
+                SET type = ?, objective = ?, amount_cents = ?, date = ?, note = ?
                 WHERE id = ?
                 """,
-                (type, objective, float(amount), date_str, note, transaction_id),
+                (type, objective, amount_cents, date_str, note, transaction_id),
             )
             conn.commit()
             if cur.rowcount == 0:
@@ -221,24 +254,24 @@ class FinanceDB:
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT type, COALESCE(SUM(amount), 0) AS total
+                SELECT type, COALESCE(SUM(amount_cents), 0) AS total
                 FROM transactions
                 GROUP BY type
                 """
             ).fetchall()
-        totals = {"received": 0.0, "spent": 0.0}
+        cents = {"received": 0, "spent": 0}
         for row in rows:
-            totals[row["type"]] = float(row["total"])
-        totals["balance"] = totals["received"] - totals["spent"]
-        return totals
+            cents[row["type"]] = int(row["total"])
+        cents["balance"] = cents["received"] - cents["spent"]
+        return {key: cents_to_amount(value) for key, value in cents.items()}
 
     def monthly_totals(self) -> list[dict[str, float | str]]:
         with self._connect() as conn:
             rows = conn.execute(
                 """
                 SELECT substr(date, 1, 7) AS month,
-                       SUM(CASE WHEN type = 'received' THEN amount ELSE 0 END) AS income,
-                       SUM(CASE WHEN type = 'spent' THEN amount ELSE 0 END) AS outcome
+                       SUM(CASE WHEN type = 'received' THEN amount_cents ELSE 0 END) AS income,
+                       SUM(CASE WHEN type = 'spent' THEN amount_cents ELSE 0 END) AS outcome
                 FROM transactions
                 GROUP BY month
                 ORDER BY month DESC
@@ -246,14 +279,14 @@ class FinanceDB:
             ).fetchall()
         result: list[dict[str, float | str]] = []
         for row in rows:
-            income = float(row["income"] or 0)
-            outcome = float(row["outcome"] or 0)
+            income = int(row["income"] or 0)
+            outcome = int(row["outcome"] or 0)
             result.append(
                 {
                     "month": row["month"],
-                    "income": income,
-                    "outcome": outcome,
-                    "balance": income - outcome,
+                    "income": cents_to_amount(income),
+                    "outcome": cents_to_amount(outcome),
+                    "balance": cents_to_amount(income - outcome),
                 }
             )
         return result
@@ -501,7 +534,7 @@ class FinanceDB:
         card: str = "",
         subscribed_date: str,
         due_date: str,
-        amount: float,
+        amount: float | int | str | Decimal,
     ) -> int:
         payload = self._normalize_subscription(
             app_name=app_name,
@@ -516,7 +549,7 @@ class FinanceDB:
             cur = conn.execute(
                 """
                 INSERT INTO subscriptions (
-                    app_name, email, card, subscribed_date, due_date, amount,
+                    app_name, email, card, subscribed_date, due_date, amount_cents,
                     created_at, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
@@ -526,7 +559,7 @@ class FinanceDB:
                     payload["card"],
                     payload["subscribed_date"],
                     payload["due_date"],
-                    payload["amount"],
+                    payload["amount_cents"],
                     now,
                     now,
                 ),
@@ -543,7 +576,7 @@ class FinanceDB:
         card: str = "",
         subscribed_date: str,
         due_date: str,
-        amount: float,
+        amount: float | int | str | Decimal,
     ) -> None:
         payload = self._normalize_subscription(
             app_name=app_name,
@@ -559,7 +592,7 @@ class FinanceDB:
                 """
                 UPDATE subscriptions
                 SET app_name = ?, email = ?, card = ?, subscribed_date = ?,
-                    due_date = ?, amount = ?, updated_at = ?
+                    due_date = ?, amount_cents = ?, updated_at = ?
                 WHERE id = ?
                 """,
                 (
@@ -568,7 +601,7 @@ class FinanceDB:
                     payload["card"],
                     payload["subscribed_date"],
                     payload["due_date"],
-                    payload["amount"],
+                    payload["amount_cents"],
                     now,
                     subscription_id,
                 ),
@@ -621,13 +654,13 @@ class FinanceDB:
         """Sum of all subscription prices (treated as monthly recurring spend)."""
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT COALESCE(SUM(amount), 0) AS total FROM subscriptions"
+                "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM subscriptions"
             ).fetchone()
-        return float(row["total"])
+        return cents_to_amount(int(row["total"]))
 
     def subscriptions_due_in_month(self, year: int, month: int) -> dict[str, float | int | list]:
         items = self.list_subscriptions(due_year=year, due_month=month)
-        total = sum(item.amount for item in items)
+        total = cents_to_amount(sum(item.amount_cents for item in items))
         return {"count": len(items), "total": total, "items": items}
 
     def subscription_due_month_totals(self) -> list[dict[str, float | str | int]]:
@@ -636,7 +669,7 @@ class FinanceDB:
                 """
                 SELECT substr(due_date, 1, 7) AS month,
                        COUNT(*) AS count,
-                       COALESCE(SUM(amount), 0) AS total
+                       COALESCE(SUM(amount_cents), 0) AS total
                 FROM subscriptions
                 GROUP BY month
                 ORDER BY month ASC
@@ -646,7 +679,7 @@ class FinanceDB:
             {
                 "month": row["month"],
                 "count": int(row["count"]),
-                "total": float(row["total"]),
+                "total": cents_to_amount(int(row["total"])),
             }
             for row in rows
         ]
@@ -660,13 +693,12 @@ class FinanceDB:
         card: str,
         subscribed_date: str,
         due_date: str,
-        amount: float,
+        amount: float | int | str | Decimal,
     ) -> dict[str, object]:
         app_name = app_name.strip()
         if not app_name:
             raise ValueError("app name is required")
-        if amount <= 0:
-            raise ValueError("amount must be greater than 0")
+        amount_cents = to_cents(amount)
         self._validate_date(subscribed_date)
         self._validate_date(due_date)
         if due_date < subscribed_date:
@@ -677,7 +709,7 @@ class FinanceDB:
             "card": (card or "").strip(),
             "subscribed_date": subscribed_date.strip(),
             "due_date": due_date.strip(),
-            "amount": float(amount),
+            "amount_cents": amount_cents,
         }
 
     @staticmethod
@@ -766,7 +798,7 @@ class FinanceDB:
             id=int(row["id"]),
             type=row["type"],
             objective=row["objective"],
-            amount=float(row["amount"]),
+            amount_cents=int(row["amount_cents"]),
             date=row["date"],
             note=row["note"] or "",
             created_at=row["created_at"],
@@ -810,7 +842,7 @@ class FinanceDB:
             card=row["card"] or "",
             subscribed_date=row["subscribed_date"],
             due_date=row["due_date"],
-            amount=float(row["amount"]),
+            amount_cents=int(row["amount_cents"]),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )

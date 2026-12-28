@@ -441,14 +441,14 @@ class SubscriptionsMixin:
         self.sub_amount_entry.insert(0, f"{sub.amount:.2f}")
 
     def _subscription_payload(self) -> dict:
-        amount_raw = self.sub_amount_entry.get().strip().replace(",", "")
         return {
             "app_name": self.sub_app_entry.get(),
             "email": self.sub_email_entry.get(),
             "card": self.sub_card_entry.get(),
             "subscribed_date": self.sub_subscribed_entry.get().strip(),
             "due_date": self.sub_due_entry.get().strip(),
-            "amount": float(amount_raw),
+            # Parsed exactly (to integer cents) by the DB layer.
+            "amount": self.sub_amount_entry.get(),
         }
 
     def _save_subscription(self) -> None:

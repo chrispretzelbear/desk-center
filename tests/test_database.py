@@ -127,6 +127,47 @@ def test_month_filter_without_year(tmp_path: Path) -> None:
         raise AssertionError("expected ValueError for month=13")
 
 
+def test_amounts_are_exact_cents(tmp_path: Path) -> None:
+    from app.database import to_cents
+
+    assert to_cents(19.99) == 1999
+    assert to_cents("1,250.50") == 125050
+    assert to_cents(" 0.1 ") == 10
+    assert to_cents(3) == 300
+    for bad, message in (
+        ("abc", "number"),
+        ("", "number"),
+        ("nan", "number"),
+        (0, "greater than 0"),
+        ("-5", "greater than 0"),
+        ("19.999", "2 decimal places"),
+        (True, "number"),
+    ):
+        try:
+            to_cents(bad)
+        except ValueError as exc:
+            assert message in str(exc), (bad, exc)
+        else:
+            raise AssertionError(f"expected ValueError for {bad!r}")
+
+    db = FinanceDB(tmp_path / "test.db")
+    for _ in range(10):
+        db.add_transaction(type="received", objective="dime", amount=0.1, date_str="2026-01-01")
+    db.add_transaction(type="spent", objective="x", amount="0.30", date_str="2026-01-02")
+    totals = db.overview_totals()
+    # With REAL storage, ten 0.1s sum to 0.9999999999999999.
+    assert totals["received"] == 1.0
+    assert totals["balance"] == 0.7
+    assert db.monthly_totals()[0]["income"] == 1.0
+    tx = db.list_transactions(type="spent")[0]
+    assert tx.amount_cents == 30 and tx.amount == 0.3
+
+    db.add_transaction(type="received", objective="pay", amount="3000.10", date_str="2026-01-03")
+    db.add_transaction(type="spent", objective="y", amount="12.30", date_str="2026-01-03")
+    # Balance is computed from integer cents, not by subtracting float totals.
+    assert db.overview_totals()["balance"] == 2988.5
+
+
 if __name__ == "__main__":
     from tempfile import TemporaryDirectory
 
@@ -136,4 +177,6 @@ if __name__ == "__main__":
         test_connections_are_closed(Path(tmp))
     with TemporaryDirectory() as tmp:
         test_month_filter_without_year(Path(tmp))
+    with TemporaryDirectory() as tmp:
+        test_amounts_are_exact_cents(Path(tmp))
     print("ok")

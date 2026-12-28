@@ -52,7 +52,8 @@ def test_pre_migration_database_is_adopted_with_data(tmp_path: Path) -> None:
 
 def test_upgrade_applies_pending_migrations_and_backs_up(tmp_path: Path) -> None:
     path = tmp_path / "app.db"
-    migrations.migrate(path)  # at v1
+    migrations.migrate(path)  # at latest
+    base = migrations.LATEST_VERSION
     conn = sqlite3.connect(path)
     conn.execute(
         "INSERT INTO contacts (kind, name, created_at, updated_at)"
@@ -61,16 +62,16 @@ def test_upgrade_applies_pending_migrations_and_backs_up(tmp_path: Path) -> None
     conn.commit()
     conn.close()
 
-    def v2_add_contact_company(c: sqlite3.Connection) -> None:
+    def add_contact_company(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE contacts ADD COLUMN company TEXT NOT NULL DEFAULT ''")
 
-    assert migrations.migrate(path, [*migrations.MIGRATIONS, v2_add_contact_company]) == 2
-    assert _version(path) == 2
+    assert migrations.migrate(path, [*migrations.MIGRATIONS, add_contact_company]) == base + 1
+    assert _version(path) == base + 1
     assert "company" in _columns(path, "contacts")
 
-    backup = migrations.backup_path(path, 1)
+    backup = migrations.backup_path(path, base)
     assert backup.exists()
-    assert _version(backup) == 1
+    assert _version(backup) == base
     assert "company" not in _columns(backup, "contacts")
     bconn = sqlite3.connect(backup)
     assert bconn.execute("SELECT name FROM contacts").fetchall() == [("Ada",)]
@@ -81,18 +82,18 @@ def test_failed_migration_rolls_back_completely(tmp_path: Path) -> None:
     path = tmp_path / "app.db"
     migrations.migrate(path)
 
-    def v2_half_done(c: sqlite3.Connection) -> None:
+    def half_done(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE contacts ADD COLUMN company TEXT NOT NULL DEFAULT ''")
         raise RuntimeError("boom")
 
     try:
-        migrations.migrate(path, [*migrations.MIGRATIONS, v2_half_done])
+        migrations.migrate(path, [*migrations.MIGRATIONS, half_done])
     except RuntimeError:
         pass
     else:
         raise AssertionError("expected RuntimeError")
 
-    assert _version(path) == 1
+    assert _version(path) == migrations.LATEST_VERSION
     assert "company" not in _columns(path, "contacts")
 
 
@@ -100,20 +101,20 @@ def test_migration_breaking_foreign_keys_is_rejected(tmp_path: Path) -> None:
     path = tmp_path / "app.db"
     migrations.migrate(path)
 
-    def v2_orphan(c: sqlite3.Connection) -> None:
+    def orphan(c: sqlite3.Connection) -> None:
         c.execute(
             "INSERT INTO attachments (contact_id, original_name, stored_name,"
             " size_bytes, created_at) VALUES (999, 'a', 'a', 0, 'x')"
         )
 
     try:
-        migrations.migrate(path, [*migrations.MIGRATIONS, v2_orphan])
+        migrations.migrate(path, [*migrations.MIGRATIONS, orphan])
     except sqlite3.IntegrityError:
         pass
     else:
         raise AssertionError("expected IntegrityError")
 
-    assert _version(path) == 1
+    assert _version(path) == migrations.LATEST_VERSION
     conn = sqlite3.connect(path)
     assert conn.execute("SELECT COUNT(*) FROM attachments").fetchone()[0] == 0
     conn.close()
@@ -134,6 +135,49 @@ def test_newer_database_is_refused(tmp_path: Path) -> None:
     assert _version(path) == migrations.LATEST_VERSION + 1
 
 
+def test_v2_converts_amounts_to_cents(tmp_path: Path) -> None:
+    path = tmp_path / "v1.db"
+    migrations.migrate(path, migrations.MIGRATIONS[:1])
+    conn = sqlite3.connect(path)
+    # Float artifacts like 0.1 + 0.2 and 19.989999 must round to the right cent.
+    for i, amount in enumerate((19.99, 0.1 + 0.2, 85.5, 19.989999999, 0.004), start=1):
+        conn.execute(
+            "INSERT INTO transactions (type, objective, amount, date, note, created_at)"
+            " VALUES ('spent', ?, ?, '2026-01-01', '', 'x')",
+            (f"t{i}", amount),
+        )
+    conn.execute(
+        "INSERT INTO subscriptions (app_name, subscribed_date, due_date, amount,"
+        " created_at, updated_at) VALUES ('Netflix', '2026-01-01', '2026-02-01', 15.99, 'x', 'x')"
+    )
+    # Delete the last transaction so the AUTOINCREMENT counter is ahead of max(id).
+    conn.execute("INSERT INTO transactions (type, objective, amount, date, note, created_at)"
+                 " VALUES ('spent', 'gone', 1, '2026-01-01', '', 'x')")
+    conn.execute("DELETE FROM transactions WHERE objective = 'gone'")
+    conn.commit()
+    conn.close()
+
+    db = FinanceDB(path)
+    assert _version(path) == migrations.LATEST_VERSION
+    assert migrations.backup_path(path, 1).exists()
+    assert "amount" not in _columns(path, "transactions")
+    assert "amount_cents" in _columns(path, "subscriptions")
+
+    by_name = {t.objective: t.amount_cents for t in db.list_transactions()}
+    assert by_name == {"t1": 1999, "t2": 30, "t3": 8550, "t4": 1999, "t5": 1}
+    assert [s.amount_cents for s in db.list_subscriptions()] == [1599]
+
+    # Ids keep counting past the deleted row instead of reusing it.
+    new_id = db.add_transaction(type="spent", objective="new", amount=1, date_str="2026-01-02")
+    assert new_id == 7
+
+    # Indexes were recreated.
+    conn = sqlite3.connect(path)
+    names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+    conn.close()
+    assert {"idx_transactions_date", "idx_subscriptions_due", "idx_subscriptions_app"} <= names
+
+
 if __name__ == "__main__":
     from tempfile import TemporaryDirectory
 
@@ -144,6 +188,7 @@ if __name__ == "__main__":
         test_failed_migration_rolls_back_completely,
         test_migration_breaking_foreign_keys_is_rejected,
         test_newer_database_is_refused,
+        test_v2_converts_amounts_to_cents,
     ):
         with TemporaryDirectory() as tmp:
             test(Path(tmp))

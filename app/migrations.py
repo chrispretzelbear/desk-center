@@ -112,9 +112,91 @@ def _v1_initial_schema(conn: sqlite3.Connection) -> None:
     )
 
 
+def _rebuild_with_cents(
+    conn: sqlite3.Connection,
+    table: str,
+    create_sql: str,
+    columns_before: str,
+    columns_after: str,
+    indexes: Sequence[str],
+) -> None:
+    """Rebuild `table` replacing REAL `amount` with INTEGER `amount_cents`.
+
+    Uses SQLite's create-copy-drop-rename procedure (a CHECK constraint on
+    `amount` rules out ALTER TABLE ... DROP COLUMN). Row ids and the
+    AUTOINCREMENT counter are preserved, so deleted ids are never reused.
+    """
+    seq_row = conn.execute(
+        "SELECT seq FROM sqlite_sequence WHERE name = ?", (table,)
+    ).fetchone()
+    conn.execute(create_sql.format(name=f"{table}_new"))
+    # ROUND fixes float artifacts (19.989999... -> 1999). Amounts under half a
+    # cent can't be represented; keep them at 1 cent rather than fail the
+    # upgrade on the CHECK constraint.
+    conn.execute(
+        f"INSERT INTO {table}_new ({columns_before}, amount_cents, {columns_after}) "
+        f"SELECT {columns_before}, MAX(1, CAST(ROUND(amount * 100) AS INTEGER)), "
+        f"{columns_after} FROM {table}"
+    )
+    conn.execute(f"DROP TABLE {table}")
+    conn.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
+    for index_sql in indexes:
+        conn.execute(index_sql)
+    if seq_row is not None:
+        conn.execute("DELETE FROM sqlite_sequence WHERE name = ?", (table,))
+        conn.execute(
+            "INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", (table, seq_row[0])
+        )
+
+
+def _v2_amounts_in_cents(conn: sqlite3.Connection) -> None:
+    _rebuild_with_cents(
+        conn,
+        "transactions",
+        """
+        CREATE TABLE {name} (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            type TEXT NOT NULL CHECK (type IN ('received', 'spent')),
+            objective TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            date TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """,
+        "id, type, objective",
+        "date, note, created_at",
+        ["CREATE INDEX idx_transactions_date ON transactions(date)"],
+    )
+    _rebuild_with_cents(
+        conn,
+        "subscriptions",
+        """
+        CREATE TABLE {name} (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            app_name TEXT NOT NULL,
+            email TEXT NOT NULL DEFAULT '',
+            card TEXT NOT NULL DEFAULT '',
+            subscribed_date TEXT NOT NULL,
+            due_date TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """,
+        "id, app_name, email, card, subscribed_date, due_date",
+        "created_at, updated_at",
+        [
+            "CREATE INDEX idx_subscriptions_due ON subscriptions(due_date)",
+            "CREATE INDEX idx_subscriptions_app ON subscriptions(app_name COLLATE NOCASE)",
+        ],
+    )
+
+
 # Append only. Index + 1 is the schema version the migration produces.
 MIGRATIONS: list[Migration] = [
     _v1_initial_schema,
+    _v2_amounts_in_cents,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

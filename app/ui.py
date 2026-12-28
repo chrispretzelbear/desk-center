@@ -674,12 +674,11 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
 
     def _save_transaction(self) -> None:
         try:
-            amount_raw = self.amount_entry.get().strip().replace(",", "")
-            amount = float(amount_raw)
             payload = dict(
                 type=self.type_var.get(),  # type: ignore[arg-type]
                 objective=self.objective_entry.get(),
-                amount=amount,
+                # Parsed exactly (to integer cents) by the DB layer.
+                amount=self.amount_entry.get(),
                 date_str=self.date_entry.get().strip(),
                 note=self.note_box.get("1.0", "end").strip(),
             )
