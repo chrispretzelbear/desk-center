@@ -471,13 +471,11 @@ class FinanceDB:
         if kind is not None:
             clauses.append("kind = ?")
             params.append(kind)
-        if query:
-            q = f"%{query.strip()}%"
-            clauses.append(
-                "(name LIKE ? OR email LIKE ? OR phone LIKE ? OR discord LIKE ?"
-                " OR telegram LIKE ? OR linkedin LIKE ? OR other LIKE ? OR notes LIKE ?)"
+        if query and query.strip():
+            fields = (
+                "name", "email", "phone", "discord", "telegram", "linkedin", "other", "notes"
             )
-            params.extend([q] * 8)
+            self._search_clause(fields, query, clauses, params)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = f"SELECT * FROM contacts {where} ORDER BY name COLLATE NOCASE ASC, id ASC"
         with self._connect() as conn:
@@ -680,12 +678,8 @@ class FinanceDB:
 
         self._date_filter_clauses("due_date", due_year, due_month, clauses, params)
 
-        if query:
-            q = f"%{query.strip()}%"
-            clauses.append(
-                "(app_name LIKE ? OR email LIKE ? OR card LIKE ?)"
-            )
-            params.extend([q, q, q])
+        if query and query.strip():
+            self._search_clause(("app_name", "email", "card"), query, clauses, params)
 
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = (
@@ -790,6 +784,26 @@ class FinanceDB:
             "other": (other or "").strip(),
             "notes": (notes or "").strip(),
         }
+
+    @staticmethod
+    def _search_clause(
+        fields: tuple[str, ...],
+        query: str,
+        clauses: list[str],
+        params: list[object],
+    ) -> None:
+        """Case-insensitive substring match on any of `fields`.
+
+        Escapes LIKE wildcards so `%`, `_` and `\\` in the query match literally.
+        """
+        escaped = (
+            query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
+        pattern = f"%{escaped}%"
+        clauses.append(
+            "(" + " OR ".join(f"{field} LIKE ? ESCAPE '\\'" for field in fields) + ")"
+        )
+        params.extend([pattern] * len(fields))
 
     @staticmethod
     def _date_filter_clauses(
