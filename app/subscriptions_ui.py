@@ -104,7 +104,9 @@ class SubscriptionsMixin:
         today = date.today().isoformat()
         self.sub_app_entry = labeled_entry(form, "App name *", placeholder="Netflix, ChatGPT…")
         self.sub_email_entry = labeled_entry(form, "Used email", placeholder="you@email.com")
-        self.sub_card_entry = labeled_entry(form, "Used card", placeholder="Visa ••4242")
+        self.sub_card_entry = labeled_entry(
+            form, "Used card (last 4 digits)", placeholder="Visa ••4242"
+        )
         self.sub_subscribed_entry = labeled_entry(
             form, "Subscribed date (YYYY-MM-DD)", placeholder=today, value=today
         )

@@ -204,6 +204,33 @@ def test_v3_adds_billing_period_and_due_day(tmp_path: Path) -> None:
     assert sub.amount_cents == 1599
 
 
+def test_v4_masks_stored_card_numbers(tmp_path: Path) -> None:
+    path = tmp_path / "v3.db"
+    migrations.migrate(path, migrations.MIGRATIONS[:3])
+    conn = sqlite3.connect(path)
+    for name, card in (("A", "Visa 4111 1111 1111 1111"), ("B", "Amex ••0005"), ("C", "")):
+        conn.execute(
+            "INSERT INTO subscriptions (app_name, card, subscribed_date, due_date,"
+            " amount_cents, created_at, updated_at)"
+            " VALUES (?, ?, '2026-01-01', '2026-02-01', 100, 'x', 'x')",
+            (name, card),
+        )
+    conn.commit()
+    conn.close()
+    assert b"4111 1111 1111 1111" in path.read_bytes()
+
+    db = FinanceDB(path)
+    assert _version(path) == migrations.LATEST_VERSION
+    cards = {s.app_name: s.card for s in db.list_subscriptions()}
+    assert cards == {"A": "Visa ••1111", "B": "Amex ••0005", "C": ""}
+    # The old digits are gone from the file itself. (migrate() also enables
+    # secure_delete as a safeguard for cases where rows get moved, which this
+    # small table doesn't exercise.)
+    assert b"4111 1111 1111 1111" not in path.read_bytes()
+    # The pre-upgrade backup still has them; README tells users about this.
+    assert b"4111 1111 1111 1111" in migrations.backup_path(path, 3).read_bytes()
+
+
 if __name__ == "__main__":
     from tempfile import TemporaryDirectory
 
@@ -216,6 +243,7 @@ if __name__ == "__main__":
         test_newer_database_is_refused,
         test_v2_converts_amounts_to_cents,
         test_v3_adds_billing_period_and_due_day,
+        test_v4_masks_stored_card_numbers,
     ):
         with TemporaryDirectory() as tmp:
             test(Path(tmp))

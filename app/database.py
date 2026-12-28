@@ -15,6 +15,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Iterator, Literal, Optional
 
+from app.masking import mask_card_numbers
 from app.migrations import migrate
 
 TransactionType = Literal["received", "spent"]
@@ -780,7 +781,8 @@ class FinanceDB:
         return {
             "app_name": app_name,
             "email": (email or "").strip(),
-            "card": (card or "").strip(),
+            # Never store a full card number; keep only the last 4 digits.
+            "card": mask_card_numbers((card or "").strip()),
             "subscribed_date": subscribed_date.strip(),
             "due_date": due_date.strip(),
             "amount_cents": amount_cents,

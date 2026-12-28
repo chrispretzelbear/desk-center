@@ -26,6 +26,8 @@ import sqlite3
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
+from app.masking import mask_card_numbers
+
 Migration = Callable[[sqlite3.Connection], None]
 
 
@@ -212,11 +214,23 @@ def _v3_subscription_billing_period(conn: sqlite3.Connection) -> None:
     )
 
 
+def _v4_mask_card_numbers(conn: sqlite3.Connection) -> None:
+    # Full card numbers typed into the free-text card field become "••1234".
+    # migrate() enables secure_delete, so the old digits are overwritten in
+    # the database file rather than left in free pages.
+    rows = conn.execute("SELECT id, card FROM subscriptions").fetchall()
+    for sub_id, card in rows:
+        masked = mask_card_numbers(card or "")
+        if masked != card:
+            conn.execute("UPDATE subscriptions SET card = ? WHERE id = ?", (masked, sub_id))
+
+
 # Append only. Index + 1 is the schema version the migration produces.
 MIGRATIONS: list[Migration] = [
     _v1_initial_schema,
     _v2_amounts_in_cents,
     _v3_subscription_billing_period,
+    _v4_mask_card_numbers,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
@@ -265,6 +279,9 @@ def migrate(db_path: Path, migrations: Optional[Sequence[Migration]] = None) -> 
             _backup(conn, Path(db_path), current)
 
         conn.execute("PRAGMA foreign_keys = OFF")
+        # Zero out deleted/overwritten content (e.g. unmasked card numbers)
+        # instead of leaving it recoverable in free pages.
+        conn.execute("PRAGMA secure_delete = ON")
         for version in range(current + 1, latest + 1):
             conn.execute("BEGIN IMMEDIATE")
             try:

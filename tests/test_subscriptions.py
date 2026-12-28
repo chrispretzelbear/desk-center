@@ -148,6 +148,43 @@ def test_monthly_total_normalises_billing_periods(tmp_path: Path) -> None:
         raise AssertionError("expected ValueError for billing_period='daily'")
 
 
+def test_mask_card_numbers() -> None:
+    from app.masking import mask_card_numbers
+
+    cases = {
+        "4111111111111111": "••1111",
+        "Visa 4111 1111 1111 1111": "Visa ••1111",
+        "Amex 3782-822463-10005 (work)": "Amex ••0005 (work)",
+        "Visa ••4242": "Visa ••4242",
+        "Mastercard ending 5454": "Mastercard ending 5454",
+        "": "",
+        "123456789012": "••9012",  # 12 digits: shortest card length
+        "12345678901": "12345678901",  # 11 digits: left alone
+        "1" * 22: "••1111",
+        "cards 4111111111111111 and 5500000000000004": "cards ••1111 and ••0004",
+    }
+    for raw, expected in cases.items():
+        assert mask_card_numbers(raw) == expected, raw
+
+
+def test_full_card_number_is_never_stored(tmp_path: Path) -> None:
+    db = FinanceDB(tmp_path / "test.db")
+    sub_id = db.add_subscription(
+        app_name="Netflix", card="Visa 4111 1111 1111 1111",
+        subscribed_date="2026-01-01", due_date="2026-02-01", amount=15.99,
+    )
+    assert db.get_subscription(sub_id).card == "Visa ••1111"
+    db.update_subscription(
+        sub_id, app_name="Netflix", card="5500-0000-0000-0004",
+        subscribed_date="2026-01-01", due_date="2026-02-01", amount=15.99,
+    )
+    assert db.get_subscription(sub_id).card == "••0004"
+    assert db.list_subscriptions(query="0004")[0].id == sub_id
+    raw = (tmp_path / "test.db").read_bytes()
+    assert b"4111 1111 1111 1111" not in raw
+    assert b"5500-0000-0000-0004" not in raw
+
+
 if __name__ == "__main__":
     from tempfile import TemporaryDirectory
 
@@ -158,4 +195,7 @@ if __name__ == "__main__":
         test_roll_forward_subscriptions(Path(tmp))
     with TemporaryDirectory() as tmp:
         test_monthly_total_normalises_billing_periods(Path(tmp))
+    test_mask_card_numbers()
+    with TemporaryDirectory() as tmp:
+        test_full_card_number_is_never_stored(Path(tmp))
     print("ok")

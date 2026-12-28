@@ -27,6 +27,12 @@ The database schema is versioned and upgraded automatically on startup
 database as `finance.db.v<old version>.bak`. To change the schema, append a
 new migration function to `MIGRATIONS`; never edit an existing one.
 
+The subscription card field never stores a full card number: anything that
+looks like one is saved as `••` plus the last 4 digits. The upgrade to schema
+v4 masks numbers already stored, but `.bak` files from before that upgrade
+(`finance.db.v0.bak` … `finance.db.v3.bak`) still contain the old values —
+delete them once you're happy with the upgrade.
+
 ## Requirements
 
 - Windows 10/11 for the packaged `.exe`
