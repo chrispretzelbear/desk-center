@@ -62,9 +62,46 @@ def test_overview_and_monthly(tmp_path: Path) -> None:
     assert db.get_transaction(updated.id) is None
 
 
+def test_connections_are_closed(tmp_path: Path) -> None:
+    import sqlite3
+
+    opened: list[sqlite3.Connection] = []
+    real_connect = sqlite3.connect
+
+    def tracking_connect(*args, **kwargs):
+        conn = real_connect(*args, **kwargs)
+        opened.append(conn)
+        return conn
+
+    sqlite3.connect = tracking_connect
+    try:
+        db = FinanceDB(tmp_path / "test.db")
+        tx_id = db.add_transaction(
+            type="spent", objective="Coffee", amount=3, date_str="2026-03-01"
+        )
+        db.list_transactions()
+        db.overview_totals()
+        try:
+            db.delete_transaction(tx_id + 999)
+        except ValueError:
+            pass
+    finally:
+        sqlite3.connect = real_connect
+
+    assert opened, "expected FinanceDB to open connections"
+    for conn in opened:
+        try:
+            conn.execute("SELECT 1")
+        except sqlite3.ProgrammingError:
+            continue  # closed, as expected
+        raise AssertionError("connection left open")
+
+
 if __name__ == "__main__":
     from tempfile import TemporaryDirectory
 
     with TemporaryDirectory() as tmp:
         test_overview_and_monthly(Path(tmp))
+    with TemporaryDirectory() as tmp:
+        test_connections_are_closed(Path(tmp))
     print("ok")
