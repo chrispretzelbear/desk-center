@@ -172,14 +172,14 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         self.header.grid(row=0, column=0, sticky="ew", padx=28, pady=(24, 8))
 
         self.body = ctk.CTkFrame(self.content, fg_color=COLORS["bg"])
-        self.body.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
-        # Place body under header by re-grid
-        self.header.grid(row=0, column=0, sticky="ew", padx=28, pady=(24, 8))
         self.body.grid(row=1, column=0, sticky="nsew", padx=28, pady=(0, 24))
-        self.body.grid_columnconfigure(0, weight=1)
-        self.body.grid_rowconfigure(0, weight=1)
 
     def _set_nav(self, key: str) -> None:
+        if key != self._active_nav:
+            # Leaving a view abandons any in-progress edit, so returning later
+            # never saves form input over a stale record.
+            self._editing_id = None
+            self._editing_subscription_id = None
         self._active_nav = key
         for name, btn in self.nav_buttons.items():
             if name == key:
@@ -188,8 +188,15 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
                 btn.configure(fg_color="transparent", hover_color="#2A3A32")
 
     def _clear_body(self) -> None:
+        # Reset grid weights left by the previous view; each view sets its own.
+        cols, rows = self.body.grid_size()
+        for col in range(cols):
+            self.body.grid_columnconfigure(col, weight=0)
+        for row in range(rows):
+            self.body.grid_rowconfigure(row, weight=0)
         for child in self.body.winfo_children():
             child.destroy()
+        self.body.grid_columnconfigure(0, weight=1)
 
     # ----- Overview -----
     def show_overview(self) -> None:
@@ -255,6 +262,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         self._set_nav("monthly")
         self.header.configure(text="By month")
         self._clear_body()
+        self.body.grid_rowconfigure(0, weight=1)
 
         wrap = ctk.CTkFrame(
             self.body,
@@ -420,7 +428,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
 
         self.save_btn = ctk.CTkButton(
             actions,
-            text="Save transaction",
+            text="Save transaction" if self._editing_id is None else "Update transaction",
             command=self._save_transaction,
             height=40,
             corner_radius=10,
@@ -446,6 +454,26 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         # Hidden until editing
         if self._editing_id is not None:
             self.cancel_btn.pack(side="left", padx=(8, 0))
+            current = self.db.get_transaction(self._editing_id)
+            if current is None:
+                # Record vanished; fall back to a clean add form.
+                self._editing_id = None
+                title.configure(text="Add transaction")
+                self.save_btn.configure(text="Save transaction")
+                self.cancel_btn.pack_forget()
+            else:
+                self._fill_transaction_form(current)
+
+    def _fill_transaction_form(self, tx: Transaction) -> None:
+        self.type_var.set(tx.type)
+        self.objective_entry.delete(0, "end")
+        self.objective_entry.insert(0, tx.objective)
+        self.amount_entry.delete(0, "end")
+        self.amount_entry.insert(0, f"{tx.amount:.2f}")
+        self.date_entry.delete(0, "end")
+        self.date_entry.insert(0, tx.date)
+        self.note_box.delete("1.0", "end")
+        self.note_box.insert("1.0", tx.note)
 
     def _labeled_entry(self, parent, label: str, placeholder: str) -> ctk.CTkEntry:
         wrap = ctk.CTkFrame(parent, fg_color="transparent")
@@ -674,20 +702,7 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
 
     def _start_edit(self, tx: Transaction) -> None:
         self._editing_id = tx.id
-        self.show_transactions()
-        self.type_var.set(tx.type)
-        self.objective_entry.delete(0, "end")
-        self.objective_entry.insert(0, tx.objective)
-        self.amount_entry.delete(0, "end")
-        self.amount_entry.insert(0, f"{tx.amount:.2f}")
-        self.date_entry.delete(0, "end")
-        self.date_entry.insert(0, tx.date)
-        self.note_box.delete("1.0", "end")
-        self.note_box.insert("1.0", tx.note)
-        self.form_title.configure(text="Edit transaction")
-        self.save_btn.configure(text="Update transaction")
-        if not self.cancel_btn.winfo_ismapped():
-            self.cancel_btn.pack(side="left", padx=(8, 0))
+        self.show_transactions(focus_form=True)
 
     def _cancel_edit(self) -> None:
         self._editing_id = None
