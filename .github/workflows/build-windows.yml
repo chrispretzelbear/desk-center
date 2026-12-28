@@ -1,0 +1,63 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "main.py"
+      - "requirements.txt"
+      - "PersonalStuffManager.spec"
+      - ".github/workflows/build-windows.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build EXE
+        run: pyinstaller --noconfirm PersonalStuffManager.spec
+
+      - name: Stage EXE into repo
+        shell: bash
+        run: |
+          mkdir -p bin
+          cp dist/PersonalStuffManager.exe bin/PersonalStuffManager.exe
+          ls -lh bin/PersonalStuffManager.exe
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PersonalStuffManager-windows
+          path: bin/PersonalStuffManager.exe
+          if-no-files-found: error
+
+      - name: Commit EXE to main
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bin/PersonalStuffManager.exe
+          if git diff --cached --quiet; then
+            echo "EXE unchanged; nothing to commit"
+            exit 0
+          fi
+          git commit -m "Add Windows EXE build"
+          git push origin HEAD:main

@@ -1,0 +1,58 @@
+name: Daily commits
+
+on:
+  schedule:
+    # Once a day around 14:17 UTC (odd minute to avoid the top-of-hour stampede).
+    - cron: "17 14 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Ignore rest day and run anyway"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Plan only — do not commit or push"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-commits
+  cancel-in-progress: false
+
+jobs:
+  garden:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configure git identity
+        run: |
+          # Must match a verified / noreply address on your GitHub account
+          # so these commits count on your contribution graph.
+          git config user.name "bitlovely"
+          git config user.email "194095414+bitlovely@users.noreply.github.com"
+
+      - name: Run daily gardener
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.force }}" = "true" ]; then
+              ARGS+=(--force)
+            fi
+            if [ "${{ inputs.dry_run }}" = "true" ]; then
+              ARGS+=(--dry-run)
+            fi
+          fi
+          python scripts/daily_commits.py "${ARGS[@]}"

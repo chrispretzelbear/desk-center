@@ -1,0 +1,94 @@
+# Personal Stuff Manager
+
+A small Windows-friendly desktop app for personal daily work: finances, subscriptions, and people contacts.
+
+## Features
+
+### Finance
+- **Overview** — total income, total outcome, and balance, plus recent transactions
+- **By month** — income, outcome, and balance for each month
+- **Transactions** — add, edit, and delete received/spent entries with objective, amount, date, and note
+- **Subscriptions** — track app subscriptions (name, email, card, subscribed date, due date, price) and see monthly spend / dues by month
+
+### People
+- **Contacts** — clients and collaborators with name, address, email, phone, LinkedIn, Discord, Telegram, and other links/notes
+- **Documents** — attach files to a contact, open them later, or remove them
+
+## Local data
+
+Everything stays on your machine:
+
+- Database: `~/.personal_stuff_manager/finance.db`
+  - Windows: `%USERPROFILE%\.personal_stuff_manager\finance.db`
+- Attachments: `~/.personal_stuff_manager/attachments\`
+
+## Requirements
+
+- Windows 10/11 for the packaged `.exe`
+- Or Python 3.10+ to run from source (Windows/macOS/Linux)
+
+## Run the Windows EXE
+
+Download or clone the repo, then double-click:
+
+```text
+bin\PersonalStuffManager.exe
+```
+
+No Python install is required for the `.exe`.
+
+## Run from source
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+
+On macOS/Linux:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python main.py
+```
+
+## Rebuild the EXE
+
+On Windows (or via GitHub Actions on `main`):
+
+```bash
+pip install -r requirements.txt pyinstaller
+pyinstaller --noconfirm PersonalStuffManager.spec
+```
+
+The binary is written to `dist\PersonalStuffManager.exe` (and committed under `bin\` by CI).
+
+## Tips
+
+- Use **Ctrl+N** to jump to the Transactions form
+- Use **Ctrl+S** to open Subscriptions
+- Use **Ctrl+Shift+N** to open Contacts
+- Dates use `YYYY-MM-DD` (today is filled in by default)
+- Filter transactions by year, month, and type
+- Filter subscriptions by due year/month or search app/email/card
+- Search contacts by name, email, phone, or social handles
+
+## Daily commit gardener
+
+A scheduled GitHub Action (`.github/workflows/daily-commits.yml`) runs `scripts/daily_commits.py` once a day.
+
+- **1–2 rest days** each week (deterministic from the ISO week)
+- **3–30 commits** on work days (count unique per calendar day)
+- Only edits files under `activity/`
+
+Schedule: `17 14 * * *` UTC. Manual run: **Actions → Daily commits → Run workflow**.
+
+Commits are authored as `bitlovely <194095414+bitlovely@users.noreply.github.com>` so they count on your GitHub contribution graph (keep that noreply address enabled in GitHub → Settings → Emails).
+
+```bash
+python3 scripts/daily_commits.py --dry-run
+```
+
