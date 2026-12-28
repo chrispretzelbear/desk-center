@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import calendar
+import tkinter as tk
 from datetime import date
 from tkinter import messagebox
 from typing import Optional
@@ -723,5 +724,19 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
 
 
 def run() -> None:
-    app = App()
+    # Open (and migrate) the database before building the window, so a failure
+    # is shown in a dialog instead of vanishing in the console-less EXE.
+    try:
+        db = FinanceDB()
+    except Exception as exc:  # noqa: BLE001
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror(
+            "Personal Stuff Manager",
+            f"Could not open your data:\n\n{exc}",
+            parent=root,
+        )
+        root.destroy()
+        return
+    app = App(db)
     app.mainloop()

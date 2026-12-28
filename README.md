@@ -22,6 +22,11 @@ Everything stays on your machine:
   - Windows: `%USERPROFILE%\.personal_stuff_manager\finance.db`
 - Attachments: `~/.personal_stuff_manager/attachments\`
 
+The database schema is versioned and upgraded automatically on startup
+(see `app/migrations.py`). Before an upgrade, a backup is saved next to the
+database as `finance.db.v<old version>.bak`. To change the schema, append a
+new migration function to `MIGRATIONS`; never edit an existing one.
+
 ## Requirements
 
 - Windows 10/11 for the packaged `.exe`

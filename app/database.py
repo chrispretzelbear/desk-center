@@ -12,6 +12,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Iterator, Literal, Optional
 
+from app.migrations import migrate
+
 TransactionType = Literal["received", "spent"]
 ContactKind = Literal["client", "collaborator", "other"]
 
@@ -109,82 +111,7 @@ class FinanceDB:
             conn.close()
 
     def _init_schema(self) -> None:
-        with self._connect() as conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS transactions (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    type TEXT NOT NULL CHECK (type IN ('received', 'spent')),
-                    objective TEXT NOT NULL,
-                    amount REAL NOT NULL CHECK (amount > 0),
-                    date TEXT NOT NULL,
-                    note TEXT NOT NULL DEFAULT '',
-                    created_at TEXT NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date)"
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS contacts (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    kind TEXT NOT NULL CHECK (kind IN ('client', 'collaborator', 'other')),
-                    name TEXT NOT NULL,
-                    address TEXT NOT NULL DEFAULT '',
-                    email TEXT NOT NULL DEFAULT '',
-                    phone TEXT NOT NULL DEFAULT '',
-                    linkedin TEXT NOT NULL DEFAULT '',
-                    discord TEXT NOT NULL DEFAULT '',
-                    telegram TEXT NOT NULL DEFAULT '',
-                    other TEXT NOT NULL DEFAULT '',
-                    notes TEXT NOT NULL DEFAULT '',
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_contacts_name ON contacts(name COLLATE NOCASE)"
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS attachments (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-                    original_name TEXT NOT NULL,
-                    stored_name TEXT NOT NULL,
-                    size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
-                    created_at TEXT NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_attachments_contact ON attachments(contact_id)"
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS subscriptions (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    app_name TEXT NOT NULL,
-                    email TEXT NOT NULL DEFAULT '',
-                    card TEXT NOT NULL DEFAULT '',
-                    subscribed_date TEXT NOT NULL,
-                    due_date TEXT NOT NULL,
-                    amount REAL NOT NULL CHECK (amount > 0),
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_subscriptions_due ON subscriptions(due_date)"
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_subscriptions_app ON subscriptions(app_name COLLATE NOCASE)"
-            )
-            conn.commit()
+        migrate(self.path)
 
     # ----- Transactions -----
     def add_transaction(
