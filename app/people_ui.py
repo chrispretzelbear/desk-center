@@ -13,6 +13,7 @@ import customtkinter as ctk
 
 from app.database import Attachment, Contact
 from app.theme import COLORS
+from app.widgets import labeled_entry, labeled_segmented, labeled_textbox
 
 
 def format_size(num: int) -> str:
@@ -236,26 +237,13 @@ class PeopleMixin:
         ).pack(fill="x", padx=12, pady=(8, 12))
 
         self.contact_kind_var = ctk.StringVar(value=contact.kind if contact else "client")
-        kind_row = ctk.CTkFrame(self.contact_detail, fg_color="transparent")
-        kind_row.pack(fill="x", padx=12, pady=(0, 8))
-        ctk.CTkLabel(
-            kind_row,
-            text="Type",
-            anchor="w",
-            text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-        ).pack(fill="x")
-        ctk.CTkSegmentedButton(
-            kind_row,
-            values=["client", "collaborator", "other"],
-            variable=self.contact_kind_var,
-            selected_color=COLORS["accent"],
-            selected_hover_color=COLORS["accent_hover"],
-            unselected_color="#E8E4DC",
-            unselected_hover_color="#DED8CC",
-            text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-        ).pack(fill="x", pady=(6, 0))
+        labeled_segmented(
+            self.contact_detail,
+            "Type",
+            ["client", "collaborator", "other"],
+            self.contact_kind_var,
+            padx=12,
+        )
 
         fields = [
             ("name", "Name *", contact.name if contact else ""),
@@ -268,53 +256,20 @@ class PeopleMixin:
             ("other", "Other (Slack, website…)", contact.other if contact else ""),
         ]
         self._contact_entries = {}
+        # Contacts use a tighter layout than the finance forms.
+        compact = {"corner_radius": 8, "padx": 12, "pady": (0, 6), "gap": 4}
         for key, label, value in fields:
-            wrap = ctk.CTkFrame(self.contact_detail, fg_color="transparent")
-            wrap.pack(fill="x", padx=12, pady=(0, 6))
-            ctk.CTkLabel(
-                wrap,
-                text=label,
-                anchor="w",
-                text_color=COLORS["muted"],
-                font=ctk.CTkFont(family="Segoe UI", size=12),
-            ).pack(fill="x")
-            entry = ctk.CTkEntry(
-                wrap,
-                height=34,
-                corner_radius=8,
-                border_width=1,
-                border_color=COLORS["border"],
-                fg_color="#FAFAF7",
-                text_color=COLORS["ink"],
-                font=ctk.CTkFont(family="Segoe UI", size=13),
+            self._contact_entries[key] = labeled_entry(
+                self.contact_detail, label, value=value, height=34, **compact
             )
-            entry.pack(fill="x", pady=(4, 0))
-            if value:
-                entry.insert(0, value)
-            self._contact_entries[key] = entry
 
-        notes_wrap = ctk.CTkFrame(self.contact_detail, fg_color="transparent")
-        notes_wrap.pack(fill="x", padx=12, pady=(0, 6))
-        ctk.CTkLabel(
-            notes_wrap,
-            text="Notes",
-            anchor="w",
-            text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-        ).pack(fill="x")
-        self.contact_notes = ctk.CTkTextbox(
-            notes_wrap,
+        self.contact_notes = labeled_textbox(
+            self.contact_detail,
+            "Notes",
+            value=contact.notes if contact else "",
             height=80,
-            corner_radius=8,
-            border_width=1,
-            border_color=COLORS["border"],
-            fg_color="#FAFAF7",
-            text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
+            **compact,
         )
-        self.contact_notes.pack(fill="x", pady=(4, 0))
-        if contact and contact.notes:
-            self.contact_notes.insert("1.0", contact.notes)
 
         actions = ctk.CTkFrame(self.contact_detail, fg_color="transparent")
         actions.pack(fill="x", padx=12, pady=(10, 8))

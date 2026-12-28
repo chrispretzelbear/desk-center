@@ -12,6 +12,7 @@ import customtkinter as ctk
 from app.database import BILLING_PERIODS, Subscription
 from app.formatting import money, month_label
 from app.theme import COLORS
+from app.widgets import labeled_entry, labeled_segmented
 
 
 PERIOD_SUFFIX = {"weekly": "/wk", "monthly": "/mo", "quarterly": "/qtr", "yearly": "/yr"}
@@ -143,42 +144,20 @@ class SubscriptionsMixin:
             font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
         ).pack(padx=18, pady=(18, 12), fill="x")
 
-        self.sub_app_entry = self._sub_entry(form, "App name *", "Netflix, ChatGPT…")
-        self.sub_email_entry = self._sub_entry(form, "Used email", "you@email.com")
-        self.sub_card_entry = self._sub_entry(form, "Used card", "Visa ••4242")
-        self.sub_subscribed_entry = self._sub_entry(
-            form, "Subscribed date (YYYY-MM-DD)", date.today().isoformat()
+        today = date.today().isoformat()
+        self.sub_app_entry = labeled_entry(form, "App name *", placeholder="Netflix, ChatGPT…")
+        self.sub_email_entry = labeled_entry(form, "Used email", placeholder="you@email.com")
+        self.sub_card_entry = labeled_entry(form, "Used card", placeholder="Visa ••4242")
+        self.sub_subscribed_entry = labeled_entry(
+            form, "Subscribed date (YYYY-MM-DD)", placeholder=today, value=today
         )
-        self.sub_subscribed_entry.delete(0, "end")
-        self.sub_subscribed_entry.insert(0, date.today().isoformat())
-        self.sub_due_entry = self._sub_entry(
-            form, "Next due date (YYYY-MM-DD)", date.today().isoformat()
+        self.sub_due_entry = labeled_entry(
+            form, "Next due date (YYYY-MM-DD)", placeholder=today, value=today
         )
-        self.sub_due_entry.delete(0, "end")
-        self.sub_due_entry.insert(0, date.today().isoformat())
-        self.sub_amount_entry = self._sub_entry(form, "Price / amount", "9.99")
+        self.sub_amount_entry = labeled_entry(form, "Price / amount", placeholder="9.99")
 
-        period_row = ctk.CTkFrame(form, fg_color="transparent")
-        period_row.pack(padx=18, fill="x", pady=(0, 8))
-        ctk.CTkLabel(
-            period_row,
-            text="Billed",
-            anchor="w",
-            text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-        ).pack(fill="x")
         self.sub_period_var = ctk.StringVar(value="monthly")
-        ctk.CTkSegmentedButton(
-            period_row,
-            values=list(BILLING_PERIODS),
-            variable=self.sub_period_var,
-            selected_color=COLORS["accent"],
-            selected_hover_color=COLORS["accent_hover"],
-            unselected_color="#E8E4DC",
-            unselected_hover_color="#DED8CC",
-            text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-        ).pack(fill="x", pady=(6, 0))
+        labeled_segmented(form, "Billed", BILLING_PERIODS, self.sub_period_var)
 
         actions = ctk.CTkFrame(form, fg_color="transparent")
         actions.pack(padx=18, pady=18, fill="x")
@@ -259,30 +238,6 @@ class SubscriptionsMixin:
                 text="",
                 height=8,
             ).pack()
-
-    def _sub_entry(self, parent, label: str, placeholder: str) -> ctk.CTkEntry:
-        wrap = ctk.CTkFrame(parent, fg_color="transparent")
-        wrap.pack(padx=18, fill="x", pady=(0, 8))
-        ctk.CTkLabel(
-            wrap,
-            text=label,
-            anchor="w",
-            text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-        ).pack(fill="x")
-        entry = ctk.CTkEntry(
-            wrap,
-            placeholder_text=placeholder,
-            height=36,
-            corner_radius=10,
-            border_width=1,
-            border_color=COLORS["border"],
-            fg_color="#FAFAF7",
-            text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-        )
-        entry.pack(fill="x", pady=(6, 0))
-        return entry
 
     def _build_subscription_list(self, list_wrap: ctk.CTkFrame) -> None:
         top = ctk.CTkFrame(list_wrap, fg_color="transparent")

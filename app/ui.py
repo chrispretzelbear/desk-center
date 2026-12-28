@@ -15,6 +15,7 @@ from app.formatting import money, month_label
 from app.people_ui import PeopleMixin
 from app.subscriptions_ui import SubscriptionsMixin
 from app.theme import COLORS
+from app.widgets import labeled_entry, labeled_segmented, labeled_textbox
 
 
 class StatCard(ctk.CTkFrame):
@@ -365,51 +366,19 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         self.form_title = title
 
         self.type_var = ctk.StringVar(value="spent")
-        type_row = ctk.CTkFrame(form, fg_color="transparent")
-        type_row.pack(padx=18, fill="x", pady=(0, 10))
-        ctk.CTkLabel(
-            type_row,
-            text="Type",
-            anchor="w",
-            text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-        ).pack(fill="x")
-        ctk.CTkSegmentedButton(
-            type_row,
-            values=["received", "spent"],
-            variable=self.type_var,
-            selected_color=COLORS["accent"],
-            selected_hover_color=COLORS["accent_hover"],
-            unselected_color="#E8E4DC",
-            unselected_hover_color="#DED8CC",
-            text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-        ).pack(fill="x", pady=(6, 0))
-
-        self.objective_entry = self._labeled_entry(form, "Objective", "Salary, groceries, rent…")
-        self.amount_entry = self._labeled_entry(form, "Amount", "0.00")
-        self.date_entry = self._labeled_entry(form, "Date (YYYY-MM-DD)", date.today().isoformat())
-        self.date_entry.delete(0, "end")
-        self.date_entry.insert(0, date.today().isoformat())
-
-        ctk.CTkLabel(
-            form,
-            text="Note",
-            anchor="w",
-            text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-        ).pack(padx=18, fill="x", pady=(8, 0))
-        self.note_box = ctk.CTkTextbox(
-            form,
-            height=90,
-            corner_radius=10,
-            border_width=1,
-            border_color=COLORS["border"],
-            fg_color="#FAFAF7",
-            text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
+        labeled_segmented(
+            form, "Type", ["received", "spent"], self.type_var, font_size=13, pady=(0, 10)
         )
-        self.note_box.pack(padx=18, fill="x", pady=(6, 0))
+
+        today = date.today().isoformat()
+        self.objective_entry = labeled_entry(
+            form, "Objective", placeholder="Salary, groceries, rent…", height=38
+        )
+        self.amount_entry = labeled_entry(form, "Amount", placeholder="0.00", height=38)
+        self.date_entry = labeled_entry(
+            form, "Date (YYYY-MM-DD)", placeholder=today, value=today, height=38
+        )
+        self.note_box = labeled_textbox(form, "Note", height=90)
 
         actions = ctk.CTkFrame(form, fg_color="transparent")
         actions.pack(padx=18, pady=18, fill="x")
@@ -462,30 +431,6 @@ class App(PeopleMixin, SubscriptionsMixin, ctk.CTk):
         self.date_entry.insert(0, tx.date)
         self.note_box.delete("1.0", "end")
         self.note_box.insert("1.0", tx.note)
-
-    def _labeled_entry(self, parent, label: str, placeholder: str) -> ctk.CTkEntry:
-        wrap = ctk.CTkFrame(parent, fg_color="transparent")
-        wrap.pack(padx=18, fill="x", pady=(0, 8))
-        ctk.CTkLabel(
-            wrap,
-            text=label,
-            anchor="w",
-            text_color=COLORS["muted"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-        ).pack(fill="x")
-        entry = ctk.CTkEntry(
-            wrap,
-            placeholder_text=placeholder,
-            height=38,
-            corner_radius=10,
-            border_width=1,
-            border_color=COLORS["border"],
-            fg_color="#FAFAF7",
-            text_color=COLORS["ink"],
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-        )
-        entry.pack(fill="x", pady=(6, 0))
-        return entry
 
     def _build_transaction_list(self, list_wrap: ctk.CTkFrame) -> None:
         top = ctk.CTkFrame(list_wrap, fg_color="transparent")
