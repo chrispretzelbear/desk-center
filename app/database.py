@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Iterator, Literal, Optional
 
 from app.masking import mask_card_numbers
-from app.migrations import migrate
+from app.migrations import LATEST_VERSION, SchemaTooNewError, migrate
 from app.security import hash_password, validate_new_password, verify_password
 
 TransactionType = Literal["received", "spent"]
@@ -106,6 +106,60 @@ def default_db_path() -> Path:
     return default_data_dir() / "finance.db"
 
 
+def attachments_dir_for(db_path: Path) -> Path:
+    """Where a database keeps its attachment files: a folder next to it.
+
+    ``finance.db`` uses ``attachments`` (the original layout); any other name
+    gets its own ``<name>_attachments``, so two databases in one folder never
+    share (or delete) each other's files.
+    """
+    db_path = Path(db_path)
+    if db_path.name.lower() == "finance.db":
+        return db_path.parent / "attachments"
+    return db_path.parent / f"{db_path.stem}_attachments"
+
+
+_SQLITE_HEADER = b"SQLite format 3\x00"
+_REQUIRED_TABLES = {"transactions", "contacts"}
+
+
+def check_existing_database(path: Path | str) -> None:
+    """Raise ValueError unless `path` is a Personal Stuff Manager database.
+
+    Opens the file read-only, so a wrong pick is never modified (or upgraded).
+    Raises SchemaTooNewError for a database from a newer app version.
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f"file not found: {path}")
+    try:
+        with open(path, "rb") as fh:
+            header = fh.read(len(_SQLITE_HEADER))
+    except OSError as exc:
+        raise ValueError(f"could not read {path.name}: {exc}") from exc
+    if header != _SQLITE_HEADER:
+        raise ValueError(f"{path.name} is not a Personal Stuff Manager database")
+    try:
+        conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+            tables = {
+                row[0]
+                for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError as exc:
+        raise ValueError(f"could not read {path.name}: {exc}") from exc
+    if not _REQUIRED_TABLES <= tables:
+        raise ValueError(f"{path.name} is not a Personal Stuff Manager database")
+    if version > LATEST_VERSION:
+        raise SchemaTooNewError(
+            f"{path.name} was saved by a newer version of Personal Stuff Manager "
+            f"(schema v{version}, this app supports v{LATEST_VERSION}); please update the app"
+        )
+
+
 def _safe_filename(name: str) -> str:
     cleaned = re.sub(r"[^\w.\- ()]+", "_", name, flags=re.UNICODE).strip(" ._")
     return cleaned or "attachment"
@@ -157,9 +211,41 @@ class FinanceDB:
     def __init__(self, db_path: Optional[Path] = None) -> None:
         self.path = Path(db_path) if db_path else default_db_path()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.attachments_root = self.path.parent / "attachments"
+        self.attachments_root = attachments_dir_for(self.path)
         self.attachments_root.mkdir(parents=True, exist_ok=True)
         self._init_schema()
+
+    def copy_to(self, dest: Path | str) -> Path:
+        """Copy this database and its attachments to a new file `dest`.
+
+        The original stays untouched. Refuses to overwrite anything.
+        """
+        dest = Path(dest)
+        if dest.exists():
+            raise ValueError(f"{dest.name} already exists; pick a new file name")
+        dest_attachments = attachments_dir_for(dest)
+        if dest_attachments.exists() and any(dest_attachments.iterdir()):
+            raise ValueError(
+                f"the folder {dest_attachments.name} next to {dest.name} is not empty; "
+                "pick another file name or folder"
+            )
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            src = sqlite3.connect(self.path)
+            try:
+                target = sqlite3.connect(dest)
+                try:
+                    src.backup(target)  # consistent copy, even of a busy database
+                finally:
+                    target.close()
+            finally:
+                src.close()
+            shutil.copytree(self.attachments_root, dest_attachments, dirs_exist_ok=True)
+        except BaseException:
+            dest.unlink(missing_ok=True)
+            shutil.rmtree(dest_attachments, ignore_errors=True)
+            raise
+        return dest
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:

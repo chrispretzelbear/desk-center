@@ -85,7 +85,28 @@ class SecurityMixin:
                 self._unlock_error.configure(text="Incorrect password. Try again.")
                 self._unlock_entry.focus_set()
 
-        _primary_button(card, "Unlock", attempt).pack(fill="x", padx=28, pady=(8, 26))
+        _primary_button(card, "Unlock", attempt).pack(fill="x", padx=28, pady=(8, 10))
+        ctk.CTkLabel(
+            card,
+            text=str(self.db.path),
+            anchor="w",
+            wraplength=300,
+            justify="left",
+            text_color=COLORS["muted"],
+            font=font(11),
+        ).pack(fill="x", padx=28)
+        # Opening another file reveals nothing from this one, so it's safe to
+        # offer here — and it's the way out if this password is forgotten.
+        ctk.CTkButton(
+            card,
+            text="Open another database…",
+            command=self._open_existing_database,
+            height=30,
+            fg_color="transparent",
+            hover_color=COLORS["row_alt"],
+            text_color=COLORS["accent"],
+            font=font(12),
+        ).pack(anchor="w", padx=20, pady=(2, 20))
         self._unlock_entry.bind("<Return>", attempt)
         self._unlock_entry.focus_set()
 

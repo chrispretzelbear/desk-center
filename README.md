@@ -16,14 +16,27 @@ A small Windows-friendly desktop app for personal daily work: finances, subscrip
 
 ### App
 - **Password** — optionally lock the app with a password (none by default). Set, change, or remove it under **App → Password**; the app then asks for it at startup.
+- **Database** — see where your data is stored, open a database file you already have, create a new one, or move your data to another folder (e.g. a synced or backup drive). The app remembers your choice.
 
 ## Local data
 
-Everything stays on your machine:
+Everything stays on your machine. By default:
 
 - Database: `~/.personal_stuff_manager/finance.db`
   - Windows: `%USERPROFILE%\.personal_stuff_manager\finance.db`
 - Attachments: `~/.personal_stuff_manager/attachments\`
+
+You can keep the database anywhere: use **App → Database** to open an existing
+database file, create a new one, or move the current data (database plus
+attachments) to a new place. Attachments always live next to the database: in
+`attachments` for a file named `finance.db`, otherwise in `<name>_attachments`
+(e.g. `work.db` → `work_attachments`). Moving makes a copy and leaves the
+original where it was, and switching never deletes anything.
+
+The chosen location is remembered in `~/.personal_stuff_manager/config.json`.
+Delete that file to go back to the default database. If the chosen database is
+missing at startup (for example, a USB drive that isn't plugged in), the app
+asks whether to open the default one instead.
 
 The database schema is versioned and upgraded automatically on startup
 (see `app/migrations.py`). Before an upgrade, a backup is saved next to the
@@ -42,8 +55,13 @@ The password is a **lock screen, not encryption**: it keeps people out of the
 app, but `finance.db` and the attachments stay readable to anyone with access
 to your user folder. Only a salted scrypt hash of the password is stored.
 
+Each database has its own password; it travels with the file when you open
+it elsewhere or move it. The lock screen also has **Open another database…**,
+so a forgotten password never locks you out of your other databases.
+
 Forgot it? Close the app and delete the stored hash, then the app opens
-without a password:
+without a password (this is for the default location; point `db` at your
+file if you moved it):
 
 ```bash
 python -c "import sqlite3, pathlib; db = pathlib.Path.home() / '.personal_stuff_manager' / 'finance.db'; c = sqlite3.connect(db); c.execute(\"DELETE FROM settings WHERE key = 'password_hash'\"); c.commit()"
@@ -110,7 +128,7 @@ The binary is written to `dist\PersonalStuffManager.exe` (and committed under `b
 - Use **Ctrl+S** to save the form you're on (transaction, subscription, or contact)
 - Use **Ctrl+N** to jump to the Transactions form
 - Use **Ctrl+Shift+N** to open Contacts
-- Use **Ctrl+1** … **Ctrl+6** to switch between Overview, By month, Transactions, Subscriptions, Contacts, and Password
+- Use **Ctrl+1** … **Ctrl+7** to switch between Overview, By month, Transactions, Subscriptions, Contacts, Password, and Database
 - Dates use `YYYY-MM-DD` (today is filled in by default)
 - Filter transactions by year, month, and type
 - Filter subscriptions by due year/month or search app/email/card

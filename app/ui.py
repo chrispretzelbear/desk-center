@@ -5,12 +5,15 @@ from __future__ import annotations
 import calendar
 import tkinter as tk
 from datetime import date
+from pathlib import Path
 from tkinter import messagebox
 from typing import Optional
 
 import customtkinter as ctk
 
-from app.database import FinanceDB, Transaction
+from app.config import is_default_db_path, load_db_path
+from app.database import FinanceDB, Transaction, default_db_path
+from app.database_ui import DatabaseMixin
 from app.formatting import money, month_label
 from app.people_ui import PeopleMixin
 from app.security_ui import SecurityMixin
@@ -19,7 +22,7 @@ from app.theme import COLORS, font
 from app.widgets import labeled_entry, labeled_segmented, labeled_textbox, stat_card_row
 
 
-class App(PeopleMixin, SubscriptionsMixin, SecurityMixin, ctk.CTk):
+class App(PeopleMixin, SubscriptionsMixin, SecurityMixin, DatabaseMixin, ctk.CTk):
     def __init__(self, db: Optional[FinanceDB] = None) -> None:
         super().__init__()
         self.db = db or FinanceDB()
@@ -32,10 +35,7 @@ class App(PeopleMixin, SubscriptionsMixin, SecurityMixin, ctk.CTk):
         self.minsize(980, 640)
         self.configure(fg_color=COLORS["bg"])
 
-        self._active_nav = "overview"
-        self._editing_id: Optional[int] = None
-        self._selected_contact_id: Optional[int] = None
-        self._editing_subscription_id: Optional[int] = None
+        self._reset_view_state()
 
         # One handler for all Ctrl shortcuts, matched on the lowercased keysym
         # and the Shift bit, so they also work with Caps Lock on.
@@ -49,12 +49,31 @@ class App(PeopleMixin, SubscriptionsMixin, SecurityMixin, ctk.CTk):
             ("4", False): self.show_subscriptions,
             ("5", False): self.show_contacts,
             ("6", False): self.show_password_settings,
+            ("7", False): self.show_database_settings,
         }
         self.bind("<Control-KeyPress>", self._on_shortcut)
 
         # With a password set, build only the lock screen; the main window
         # (and any data in it) is created after a successful unlock.
         self._locked = self.db.has_password()
+        if self._locked:
+            self._show_lock_screen(self._unlock)
+        else:
+            self._start_main()
+
+    def _reset_view_state(self) -> None:
+        self._active_nav = "overview"
+        self._editing_id: Optional[int] = None
+        self._selected_contact_id: Optional[int] = None
+        self._editing_subscription_id: Optional[int] = None
+
+    def _reload_with(self, db: FinanceDB, lock: bool = True) -> None:
+        """Rebuild the whole window for another database."""
+        for child in self.winfo_children():
+            child.destroy()
+        self.db = db
+        self._reset_view_state()
+        self._locked = lock and db.has_password()
         if self._locked:
             self._show_lock_screen(self._unlock)
         else:
@@ -143,6 +162,7 @@ class App(PeopleMixin, SubscriptionsMixin, SecurityMixin, ctk.CTk):
 
         section_label("App")
         nav_button("password", "Password", self.show_password_settings)
+        nav_button("database", "Database", self.show_database_settings)
 
         tip = ctk.CTkLabel(
             self.sidebar,
@@ -150,7 +170,7 @@ class App(PeopleMixin, SubscriptionsMixin, SecurityMixin, ctk.CTk):
                 "Ctrl+S  save form\n"
                 "Ctrl+N  new transaction\n"
                 "Ctrl+Shift+N  contacts\n"
-                "Ctrl+1–6  switch view"
+                "Ctrl+1–7  switch view"
             ),
             anchor="w",
             justify="left",
@@ -662,20 +682,43 @@ class App(PeopleMixin, SubscriptionsMixin, SecurityMixin, ctk.CTk):
         self.show_transactions()
 
 
+def _show_startup_error(message: str) -> None:
+    root = tk.Tk()
+    root.withdraw()
+    messagebox.showerror("Personal Stuff Manager", message, parent=root)
+    root.destroy()
+
+
+def _startup_db_path() -> Optional[Path]:
+    """The database to open, or None if the user chose to quit."""
+    path = load_db_path()
+    if path.exists() or is_default_db_path(path):
+        return path
+    # A database the user picked is gone (e.g. a USB or network drive that
+    # isn't connected). Don't silently create an empty one in its place.
+    root = tk.Tk()
+    root.withdraw()
+    use_default = messagebox.askyesno(
+        "Personal Stuff Manager",
+        f"Your database was not found:\n{path}\n\n"
+        "If it is on a removable or network drive, connect it and start the app again.\n\n"
+        f"Open the default database instead?\n{default_db_path()}",
+        parent=root,
+    )
+    root.destroy()
+    return default_db_path() if use_default else None
+
+
 def run() -> None:
+    path = _startup_db_path()
+    if path is None:
+        return
     # Open (and migrate) the database before building the window, so a failure
     # is shown in a dialog instead of vanishing in the console-less EXE.
     try:
-        db = FinanceDB()
+        db = FinanceDB(path)
     except Exception as exc:  # noqa: BLE001
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror(
-            "Personal Stuff Manager",
-            f"Could not open your data:\n\n{exc}",
-            parent=root,
-        )
-        root.destroy()
+        _show_startup_error(f"Could not open your data:\n{path}\n\n{exc}")
         return
     app = App(db)
     app.mainloop()
